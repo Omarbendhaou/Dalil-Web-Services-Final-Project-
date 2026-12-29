@@ -337,6 +337,13 @@ export const arMessages: MessageCatalog = {
     running: "جاري التحليل...",
     notScoredBadge: "غير مقيّمة",
     scoreLabel: "{{score}} / {{max}}",
+    ruleHttps: "أمان النقل عبر HTTPS",
+    ruleStatusCodes: "رموز حالة HTTP الصريحة",
+    ruleContentType: "ترويسات Content-Type الصريحة",
+    ruleNounPaths: "مسارات تعتمد على الأسماء (دون أفعال)",
+    ruleSafeGets: "عمليات GET آمنة للقراءة فقط",
+    notScoredNoSpec: "غير مقيّمة: لا توجد مواصفة OpenAPI رسمية قابلة للقراءة الآلية حتى الآن.",
+    readyToRun: "مواصفة OpenAPI جاهزة للفحص الثابت (اضغط تشغيل REST Doctor).",
   },
   missingApis: {
     title: "لوحة الواجهات المطلوبة (Missing APIs)",

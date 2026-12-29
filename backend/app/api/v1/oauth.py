@@ -17,7 +17,7 @@ class OAuthCallbackPayload(BaseModel):
     """PKCE callback payload sent by the SPA after provider redirect."""
 
     code: str = Field(min_length=2, max_length=2000)
-    state: str = Field(min_length=10, max_length=500)
+    state: str = Field(min_length=10, max_length=2000)
     redirect_uri: str = Field(min_length=10, max_length=500)
 
 

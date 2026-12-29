@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import secrets
@@ -11,6 +12,7 @@ from threading import Lock
 import time
 from typing import Literal
 from urllib.parse import urlencode
+import uuid
 
 import httpx
 import jwt
@@ -46,12 +48,22 @@ class PendingOAuthState:
 
 
 class OAuthStateStore:
-    """Thread-safe single-use TTL store for OAuth state, nonce, and PKCE verifier."""
+    """HMAC-signed stateless OAuth state with single-use replay protection.
+
+    Signing state with JWT_SECRET_KEY allows multi-worker/restarted backends to
+    validate PKCE state/verifier/nonce without shared memory, while _consumed_jtis
+    stops same-worker replays within the state TTL.
+    """
 
     def __init__(self, ttl_seconds: float = 600.0) -> None:
         self._ttl = ttl_seconds
-        self._entries: dict[str, PendingOAuthState] = {}
+        self._consumed_jtis: dict[str, float] = {}
         self._lock = Lock()
+
+    def _purge_expired_locked(self, now_ts: float) -> None:
+        expired = [k for k, exp_ts in self._consumed_jtis.items() if exp_ts <= now_ts]
+        for k in expired:
+            del self._consumed_jtis[k]
 
     def create(
         self,
@@ -61,43 +73,81 @@ class OAuthStateStore:
         nonce: str,
         redirect_uri: str,
     ) -> str:
-        state = secrets.token_urlsafe(32)
-        now = time.monotonic()
-        with self._lock:
-            # Purge expired entries cleanly
-            expired = [k for k, v in self._entries.items() if v.expires_at <= now]
-            for k in expired:
-                del self._entries[k]
-            self._entries[state] = PendingOAuthState(
-                provider=provider,
-                code_verifier=code_verifier,
-                nonce=nonce,
-                redirect_uri=redirect_uri,
-                expires_at=now + self._ttl,
-            )
-        return state
+        settings = get_settings()
+        now_dt = datetime.now(timezone.utc)
+        exp_dt = now_dt + timedelta(seconds=self._ttl)
+        jti = str(uuid.uuid4())
+        payload = {
+            "type": "oauth_state",
+            "jti": jti,
+            "iss": settings.JWT_ISSUER,
+            "aud": settings.JWT_AUDIENCE,
+            "iat": int(now_dt.timestamp()),
+            "exp": int(exp_dt.timestamp()),
+            "provider": provider,
+            "code_verifier": code_verifier,
+            "nonce": nonce,
+            "redirect_uri": redirect_uri,
+        }
+        return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
 
     def consume(self, state: str, provider: OAuthProvider) -> PendingOAuthState:
-        now = time.monotonic()
-        with self._lock:
-            entry = self._entries.pop(state, None)
-        if entry is None or entry.expires_at <= now:
+        settings = get_settings()
+        try:
+            payload = jwt.decode(
+                state,
+                settings.JWT_SECRET_KEY,
+                algorithms=["HS256"],
+                audience=settings.JWT_AUDIENCE,
+                issuer=settings.JWT_ISSUER,
+                options={"require": ["type", "jti", "exp", "iat", "iss", "aud"]},
+            )
+        except jwt.InvalidTokenError as exc:
+            raise AppError(
+                status_code=400,
+                code="invalid_or_expired_oauth_state",
+                message="OAuth state parameter is invalid, expired, or already used.",
+            ) from exc
+
+        if payload.get("type") != "oauth_state":
             raise AppError(
                 status_code=400,
                 code="invalid_or_expired_oauth_state",
                 message="OAuth state parameter is invalid, expired, or already used.",
             )
-        if entry.provider != provider:
+
+        state_provider = str(payload.get("provider") or "")
+        if state_provider != provider:
             raise AppError(
                 status_code=400,
                 code="oauth_provider_mismatch",
                 message="OAuth state does not match the requested provider.",
             )
-        return entry
+
+        jti = str(payload.get("jti") or "")
+        exp_ts = float(payload.get("exp") or 0)
+        now_ts = time.time()
+        with self._lock:
+            self._purge_expired_locked(now_ts)
+            if not jti or jti in self._consumed_jtis:
+                raise AppError(
+                    status_code=400,
+                    code="invalid_or_expired_oauth_state",
+                    message="OAuth state parameter is invalid, expired, or already used.",
+                )
+            self._consumed_jtis[jti] = exp_ts
+
+        return PendingOAuthState(
+            provider=provider,
+            code_verifier=str(payload.get("code_verifier") or ""),
+            nonce=str(payload.get("nonce") or ""),
+            redirect_uri=str(payload.get("redirect_uri") or ""),
+            expires_at=exp_ts,
+        )
 
     def reset(self) -> None:
         with self._lock:
-            self._entries.clear()
+            self._consumed_jtis.clear()
 
 
 oauth_state_store = OAuthStateStore()

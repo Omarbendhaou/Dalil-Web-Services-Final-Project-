@@ -5,7 +5,7 @@
 **Course:** IT325 — Web Services (Tunis Business School, University of Tunis)  
 **Target Deadline:** 15 January 2027  
 **Repository:** `Omarbendhaou/Dalil-Web-Services-Final-Project-`  
-**Scope Notice:** Current phase covers **application design and documentation only** (no report, slides, or video deliverables until requested).
+**Scope Notice:** Release 1 application implementation is complete and verified; technical report, slides, and recorded video deliverables remain separate until requested.
 
 ---
 

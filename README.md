@@ -124,7 +124,7 @@ npm run build
 │   │   ├── main.py             # FastAPI app, CORS, CSP/security headers, JSON errors, /mcp mount
 │   │   └── mcp_server.py       # Read-only MCP server (HTTP Streamable + stdio)
 │   ├── scripts/mcp_demo.py     # Runnable MCP AI agent demo script
-│   ├── tests/                  # Pytest suite (53 tests)
+│   ├── tests/                  # Pytest suite (57 tests)
 │   ├── Dockerfile
 │   └── requirements.txt        # Pinned Python dependencies
 ├── docs/

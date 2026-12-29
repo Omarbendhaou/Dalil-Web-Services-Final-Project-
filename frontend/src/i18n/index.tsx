@@ -275,3 +275,20 @@ export function translateProofResultKind(
   const key = RESULT_KIND_KEY_MAP[kind];
   return key ? t(key) : kind;
 }
+
+const REST_DOCTOR_RULE_MAP: Record<string, TranslationKey> = {
+  https_only: "restDoctor.ruleHttps",
+  status_codes: "restDoctor.ruleStatusCodes",
+  content_type: "restDoctor.ruleContentType",
+  no_action_verbs: "restDoctor.ruleNounPaths",
+  safe_get_methods: "restDoctor.ruleSafeGets",
+};
+
+export function translateRestDoctorCheckLabel(
+  t: (key: TranslationKey) => string,
+  checkId: string,
+  fallback: string
+): string {
+  const key = REST_DOCTOR_RULE_MAP[checkId];
+  return key ? t(key) : fallback;
+}

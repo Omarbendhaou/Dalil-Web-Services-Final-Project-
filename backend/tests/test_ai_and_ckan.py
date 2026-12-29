@@ -418,3 +418,54 @@ def test_data_gov_tn_ckan_search_success_and_error_handling(
     err_resp = client.get("/api/v1/data-gov-tn/datasets", params={"q": "transport"})
     assert err_resp.status_code == 504
     assert err_resp.json()["error"]["code"] == "data_gov_tn_timeout"
+
+
+def test_owned_recipe_authorization_and_snippet_targets_api_base_not_docs_html(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Signed-in recipes enforce owner/admin auth, and starter snippets avoid docs HTML URLs."""
+    seed_tunisian_apis(db_session)
+
+    flouci = db_session.scalar(select(ApiEntry).where(ApiEntry.slug == "flouci-payment-api"))
+    assert flouci is not None
+    assert "developers.flouci.com" in flouci.auth_passport["sample_code"]["curl"]
+    assert "flouci.mintlify.site" not in flouci.auth_passport["sample_code"]["curl"]
+
+    bct = db_session.scalar(select(ApiEntry).where(ApiEntry.slug == "bct-exchange-rate-api"))
+    assert bct is not None
+    assert bct.definition_format == "openapi"
+    assert "allratestoday.com/api/open/central-bank/bct" in bct.auth_passport["sample_code"]["curl"]
+
+    owner = client.post(
+        "/api/v1/auth/register",
+        json={"email": "recipe-owner@dalil.tn", "password": "StrongUserPass123"},
+    ).json()["access_token"]
+    other = client.post(
+        "/api/v1/auth/register",
+        json={"email": "recipe-other@dalil.tn", "password": "StrongUserPass123"},
+    ).json()["access_token"]
+
+    created = client.post(
+        "/api/v1/ai/recipes",
+        headers={"Authorization": f"Bearer {owner}"},
+        json={"goal": "a delivery app with online payment"},
+    )
+    assert created.status_code == 201
+    recipe_id = created.json()["id"]
+
+    assert client.get(f"/api/v1/recipes/{recipe_id}").status_code == 401
+    assert (
+        client.get(
+            f"/api/v1/recipes/{recipe_id}",
+            headers={"Authorization": f"Bearer {other}"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            f"/api/v1/recipes/{recipe_id}",
+            headers={"Authorization": f"Bearer {owner}"},
+        ).status_code
+        == 200
+    )

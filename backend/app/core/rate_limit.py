@@ -12,17 +12,33 @@ from app.core.errors import AppError
 
 
 class SlidingWindowRateLimiter:
-    """In-memory sliding-window rate limiter keyed by (scope, client_ip)."""
+    """In-memory sliding-window rate limiter keyed by (scope, client_ip) with stale-key eviction."""
 
     def __init__(self) -> None:
         self._events: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._lock = Lock()
+        self._last_sweep = 0.0
+
+    def _sweep_expired_locked(self, now: float, window_seconds: int) -> None:
+        if now - self._last_sweep < max(30, window_seconds):
+            return
+        cutoff = now - window_seconds
+        empty_keys: list[tuple[str, str]] = []
+        for bucket_key, timestamps in self._events.items():
+            while timestamps and timestamps[0] <= cutoff:
+                timestamps.popleft()
+            if not timestamps:
+                empty_keys.append(bucket_key)
+        for bucket_key in empty_keys:
+            del self._events[bucket_key]
+        self._last_sweep = now
 
     def check(self, key: str, client_ip: str, max_requests: int, window_seconds: int = 60) -> int:
         """Record a request or raise AppError(429) if the limit is exceeded."""
         now = time.monotonic()
         bucket_key = (key, client_ip)
         with self._lock:
+            self._sweep_expired_locked(now, window_seconds)
             timestamps = self._events[bucket_key]
             cutoff = now - window_seconds
             while timestamps and timestamps[0] <= cutoff:
@@ -43,6 +59,7 @@ class SlidingWindowRateLimiter:
         """Clear all recorded request timestamps (used in automated tests)."""
         with self._lock:
             self._events.clear()
+            self._last_sweep = 0.0
 
 
 rate_limiter = SlidingWindowRateLimiter()

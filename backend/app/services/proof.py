@@ -419,6 +419,12 @@ async def run_scheduled_checks_once(
                 api.github_repo, resolver=resolver, transport=transport
             )
             db.commit()
+        if api.definition_format == "openapi" and (
+            not api.rest_doctor_report or api.rest_doctor_report.get("status") != "analyzed"
+        ):
+            from app.services.rest_doctor import run_rest_doctor_check
+
+            await run_rest_doctor_check(api, db, resolver=resolver, transport=transport)
         executed += 1
 
     return executed

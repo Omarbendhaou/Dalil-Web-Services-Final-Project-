@@ -342,6 +342,13 @@ export const enMessages = {
     running: "Analyzing spec...",
     notScoredBadge: "Not scored",
     scoreLabel: "{{score}} / {{max}}",
+    ruleHttps: "HTTPS Transport Security",
+    ruleStatusCodes: "Explicit HTTP Status Codes",
+    ruleContentType: "Explicit Content-Type Declarations",
+    ruleNounPaths: "Noun-Based Resource Paths",
+    ruleSafeGets: "Safe Read-Only GET Operations",
+    notScoredNoSpec: "Not scored: no official machine-readable OpenAPI specification published/verified.",
+    readyToRun: "OpenAPI specification ready for static REST Doctor analysis (click Run REST Doctor).",
   },
   missingApis: {
     title: "Missing-API Demand Board",

@@ -33,8 +33,38 @@ function buildAuthHeaders(api: ApiEntry): {
   }
 }
 
+export function resolveSnippetTargetUrl(api: ApiEntry): string {
+  const sampleEndpoint =
+    typeof api.auth_passport?.sample_endpoint === "string"
+      ? api.auth_passport.sample_endpoint.trim()
+      : "";
+  if (sampleEndpoint.startsWith("https://")) {
+    return sampleEndpoint;
+  }
+
+  const defUrl = (api.definition_url || "").trim();
+  const baseUrl = (api.base_url || "").trim();
+  if (!defUrl) return baseUrl;
+  if (!baseUrl) return defUrl;
+
+  try {
+    const defParsed = new URL(defUrl);
+    const baseParsed = new URL(baseUrl);
+    const sameHost = defParsed.host.toLowerCase() === baseParsed.host.toLowerCase();
+    if (
+      api.definition_format === "openapi" ||
+      (sameHost && defParsed.pathname !== "" && defParsed.pathname !== "/")
+    ) {
+      return defUrl;
+    }
+    return baseUrl;
+  } catch {
+    return baseUrl || defUrl;
+  }
+}
+
 export function buildApiSnippets(api: ApiEntry): Record<SnippetLang, string> {
-  const targetUrl = api.definition_url || api.base_url;
+  const targetUrl = resolveSnippetTargetUrl(api);
   const { headerName, headerValue } = buildAuthHeaders(api);
 
   const curlLines = [`curl -sS -X GET "${targetUrl}"`, `  -H "Accept: application/json"`];

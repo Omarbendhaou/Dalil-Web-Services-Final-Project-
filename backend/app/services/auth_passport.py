@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 _METHOD_DEFAULTS: dict[str, dict] = {
     "none": {
         "header": None,
@@ -89,11 +91,47 @@ def _sample_code(method: str, target_url: str, header: str | None) -> dict[str, 
     return {"curl": curl, "python": py}
 
 
+def resolve_snippet_target_url(
+    *,
+    definition_url: str,
+    base_url: str,
+    definition_format: str = "other",
+    auth_passport: dict | None = None,
+) -> str:
+    """Choose the best API endpoint URL for runnable starter snippets.
+
+    Avoids directing developer auth headers to HTML documentation portals
+    (e.g., docs.konnect.network or flouci.mintlify.site) when base_url is the API host.
+    """
+    sample_ep = (
+        str(auth_passport.get("sample_endpoint") or "").strip()
+        if isinstance(auth_passport, dict)
+        else ""
+    )
+    if sample_ep.startswith("https://"):
+        return sample_ep
+
+    def_clean = (definition_url or "").strip()
+    base_clean = (base_url or "").strip()
+    if not def_clean:
+        return base_clean
+    if not base_clean:
+        return def_clean
+
+    def_parsed = urlparse(def_clean)
+    base_parsed = urlparse(base_clean)
+    same_host = def_parsed.netloc.lower() == base_parsed.netloc.lower()
+    if definition_format == "openapi" or (same_host and def_parsed.path not in ("", "/")):
+        return def_clean
+    return base_clean
+
+
 def build_auth_passport(
     *,
     auth_method: str,
     definition_url: str,
     base_url: str,
+    definition_format: str = "other",
     existing: dict | None = None,
 ) -> dict:
     """Build or enrich an Auth Passport dict preserving custom header/warnings."""
@@ -110,11 +148,19 @@ def build_auth_passport(
         if text and text not in merged_warnings:
             merged_warnings.append(text)
 
-    target_url = definition_url or base_url
-    return {
+    target_url = resolve_snippet_target_url(
+        definition_url=definition_url,
+        base_url=base_url,
+        definition_format=definition_format,
+        auth_passport=current,
+    )
+    passport = {
         "method": auth_method,
         "header": header,
         "notes": notes,
         "sample_code": _sample_code(auth_method, target_url, header),
         "warnings": merged_warnings,
     }
+    if current.get("sample_endpoint"):
+        passport["sample_endpoint"] = str(current["sample_endpoint"])
+    return passport

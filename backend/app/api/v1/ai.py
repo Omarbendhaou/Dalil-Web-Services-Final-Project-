@@ -31,12 +31,23 @@ from app.services.ckan import search_data_gov_tn_datasets
 router = APIRouter(tags=["AI & Discovery"])
 
 
-def _ai_rate_limit(request: Request) -> None:
+def _ai_rate_limit(
+    request: Request,
+    current_user: User | None = Depends(get_current_user_optional),
+) -> None:
     settings = get_settings()
     client_ip = extract_client_ip(request)
+    if current_user is None:
+        rate_limiter.check(
+            "ai_assistant_anon",
+            client_ip,
+            max_requests=min(5, settings.RATE_LIMIT_AI_PER_MINUTE),
+            window_seconds=60,
+        )
+        return
     rate_limiter.check(
-        "ai_assistant",
-        client_ip,
+        "ai_assistant_auth",
+        f"{current_user.id}:{client_ip}",
         max_requests=settings.RATE_LIMIT_AI_PER_MINUTE,
         window_seconds=60,
     )
@@ -108,11 +119,29 @@ async def create_goal_recipe(
 
 
 @router.get("/recipes/{recipe_id}", summary="Retrieve a saved Goal-to-Stack recipe")
-def get_recipe(recipe_id: uuid.UUID, db: Session = Depends(get_db)) -> JSONResponse:
-    """Fetch a previously generated Goal-to-Stack recipe by ID."""
+def get_recipe(
+    recipe_id: uuid.UUID,
+    current_user: User | None = Depends(get_current_user_optional),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Fetch a previously generated Goal-to-Stack recipe with owner authorization."""
     recipe = db.get(Recipe, recipe_id)
     if recipe is None:
         raise AppError(status_code=404, code="recipe_not_found", message="Recipe not found.")
+    if recipe.user_id is not None:
+        if current_user is None:
+            raise AppError(
+                status_code=401,
+                code="authentication_required",
+                message="Sign in to access your saved Goal-to-Stack recipe.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if current_user.role != "admin" and recipe.user_id != current_user.id:
+            raise AppError(
+                status_code=403,
+                code="insufficient_permissions",
+                message="Only the recipe owner or an admin can access this saved recipe.",
+            )
     return JSONResponse(status_code=status.HTTP_200_OK, content=_serialize_recipe(recipe))
 
 

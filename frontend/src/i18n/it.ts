@@ -340,6 +340,13 @@ export const itMessages: MessageCatalog = {
     running: "Analisi...",
     notScoredBadge: "Non valutata",
     scoreLabel: "{{score}} / {{max}}",
+    ruleHttps: "Sicurezza di trasporto HTTPS",
+    ruleStatusCodes: "Codici di stato HTTP espliciti",
+    ruleContentType: "Dichiarazioni Content-Type esplicite",
+    ruleNounPaths: "Percorsi basati su nomi (senza verbi)",
+    ruleSafeGets: "Operazioni GET sicure in sola lettura",
+    notScoredNoSpec: "Non valutata: nessuna specifica OpenAPI ufficiale pubblicata/verificata.",
+    readyToRun: "Specifica OpenAPI pronta per l'analisi REST Doctor (clicca Avvia REST Doctor).",
   },
   missingApis: {
     title: "Bacheca API mancanti",

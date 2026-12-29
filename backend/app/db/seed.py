@@ -194,36 +194,72 @@ VERIFIED_TUNISIAN_APIS: tuple[dict, ...] = (
         "name": "BCT Reference Exchange Rate API (AllRatesToday)",
         "slug": "bct-exchange-rate-api",
         "description": (
-            "Open-source JSON endpoint and TypeScript SDK serving official daily Central Bank of Tunisia "
+            "Open-source OpenAPI 3.0.3 service and TypeScript SDK serving official daily Central Bank of Tunisia "
             "(BCT) reference exchange rates for ~20 currencies against TND, with published vs. derived "
             "flags and historical series back to 2004."
         ),
         "base_url": "https://allratestoday.com",
-        "definition_url": "https://allratestoday.com/api/open/central-bank/bct?source=USD&target=TND",
-        "definition_format": "other",
+        "definition_url": "https://allratestoday.com/openapi.json",
+        "definition_format": "openapi",
         "is_official": False,
         "logo_url": None,
         "category": "Payments & FinTech",
         "platform": "all",
         "environment": "production",
-        "tags": ["currency", "exchange-rate", "bct", "tnd", "fintech"],
+        "tags": ["currency", "exchange-rate", "bct", "tnd", "fintech", "openapi"],
         "auth_method": "none",
         "auth_passport": {
             "method": "none",
+            "sample_endpoint": "https://allratestoday.com/api/open/central-bank/bct?source=USD&target=TND",
             "notes": "Public key-less endpoint available for single-pair queries; full table uses optional API key.",
             "warnings": [
                 "Third-party open-source wrapper around official BCT published rates (not hosted by bct.gov.tn).",
-                "No machine-readable OpenAPI spec published.",
+                "Verified OpenAPI 3.0.3 specification published at https://allratestoday.com/openapi.json.",
             ],
         },
         "status": "approved",
         "is_verified_source": True,
         "source_reference": (
-            "Verified live HTTP 200 JSON endpoint at "
-            "https://allratestoday.com/api/open/central-bank/bct?source=USD&target=TND "
-            "and GitHub repository https://github.com/AllRates-Today/bct-exchange-rate."
+            "Verified OpenAPI 3.0.3 spec at https://allratestoday.com/openapi.json, live endpoint "
+            "https://allratestoday.com/api/open/central-bank/bct?source=USD&target=TND, and "
+            "GitHub repo https://github.com/AllRates-Today/bct-exchange-rate."
         ),
         "github_repo": "AllRates-Today/bct-exchange-rate",
+    },
+    {
+        "name": "ClicToPay Payment Gateway (Unofficial OpenAPI Wrapper)",
+        "slug": "clictopay-unofficial-api",
+        "description": (
+            "Community-maintained OpenAPI 3.0.3 specification documenting Tunisia's SMT ClicToPay "
+            "interbank card payment gateway (register order, deposit pre-authorization, and order status checks). "
+            "Marked as a 3rd-party community specification; REST Doctor surfaces legacy RPC action paths."
+        ),
+        "base_url": "https://ipay.clictopay.com",
+        "definition_url": "https://raw.githubusercontent.com/McZen-Technologies/clictopay-api/main/spec.json",
+        "definition_format": "openapi",
+        "is_official": False,
+        "logo_url": None,
+        "category": "Payments & FinTech",
+        "platform": "web",
+        "environment": "both",
+        "tags": ["payments", "fintech", "clictopay", "smt", "tnd", "openapi"],
+        "auth_method": "api_key",
+        "auth_passport": {
+            "method": "api_key",
+            "notes": "SMT ClicToPay authenticates merchant requests using issued API credentials over HTTPS.",
+            "warnings": [
+                "Unofficial community OpenAPI 3.0.3 documentation on GitHub (not hosted by SMT/ClicToPay).",
+                "REST Doctor flags RPC-style action paths (/getOrderStatus.do) inherited from the legacy gateway.",
+            ],
+        },
+        "status": "approved",
+        "is_verified_source": True,
+        "source_reference": (
+            "Verified community OpenAPI 3.0.3 file at "
+            "https://raw.githubusercontent.com/McZen-Technologies/clictopay-api/main/spec.json "
+            "documenting https://ipay.clictopay.com (3rd-party repo, not official SMT docs)."
+        ),
+        "github_repo": "McZen-Technologies/clictopay-api",
     },
     {
         "name": "First Delivery Group Merchant API",
@@ -389,6 +425,7 @@ def seed_tunisian_apis(db: Session) -> int:
             auth_method=item["auth_method"],
             definition_url=item["definition_url"],
             base_url=item["base_url"],
+            definition_format=item["definition_format"],
             existing=item.get("auth_passport"),
         )
         initial_doctor = (
@@ -398,7 +435,9 @@ def seed_tunisian_apis(db: Session) -> int:
             )
             if item["slug"] == DALIL_SELF_CHECK_SLUG
             else build_not_analyzed_report(
-                "Not scored: no official machine-readable OpenAPI specification published/verified."
+                "OpenAPI specification ready for static REST Doctor check (click Run REST Doctor)."
+                if item["definition_format"] == "openapi"
+                else "Not scored: no official machine-readable OpenAPI specification published/verified."
             )
         )
         existing = db.scalar(select(ApiEntry).where(ApiEntry.slug == item["slug"]))
@@ -407,6 +446,14 @@ def seed_tunisian_apis(db: Session) -> int:
                 not existing.rest_doctor_report
                 or existing.rest_doctor_report.get("status") != "analyzed"
             ):
+                existing.rest_doctor_report = initial_doctor
+                updated = True
+            if item["slug"] == "bct-exchange-rate-api" and existing.definition_format != "openapi":
+                existing.definition_url = item["definition_url"]
+                existing.definition_format = item["definition_format"]
+                existing.tags = item["tags"]
+                existing.source_reference = item["source_reference"]
+                existing.auth_passport = enriched_passport
                 existing.rest_doctor_report = initial_doctor
                 updated = True
             if item.get("github_repo") and not existing.github_repo:
@@ -418,14 +465,14 @@ def seed_tunisian_apis(db: Session) -> int:
                 existing.source_reference = item["source_reference"]
                 existing.auth_passport = enriched_passport
                 updated = True
-            if not existing.auth_passport or "sample_code" not in existing.auth_passport:
-                existing.auth_passport = build_auth_passport(
-                    auth_method=existing.auth_method,
-                    definition_url=existing.definition_url,
-                    base_url=existing.base_url,
-                    existing=existing.auth_passport or item.get("auth_passport"),
-                )
-                updated = True
+            existing.auth_passport = build_auth_passport(
+                auth_method=existing.auth_method,
+                definition_url=existing.definition_url,
+                base_url=existing.base_url,
+                definition_format=existing.definition_format,
+                existing=existing.auth_passport or item.get("auth_passport"),
+            )
+            updated = True
             if not existing.rest_doctor_report:
                 existing.rest_doctor_report = initial_doctor
                 updated = True

@@ -24,8 +24,8 @@ export function McpSetupCard({
       ? explicitMcp.replace(/\/+$/, "")
       : apiHost
         ? `${(apiHost.startsWith("http") ? apiHost : `https://${apiHost}`).replace(/\/+$/, "")}/mcp`
-        : typeof window !== "undefined" && window.location.hostname
-          ? `${window.location.protocol}//${window.location.hostname}:8000/mcp`
+        : typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+          ? `${window.location.origin}/mcp`
           : "http://localhost:8000/mcp";
 
     return {

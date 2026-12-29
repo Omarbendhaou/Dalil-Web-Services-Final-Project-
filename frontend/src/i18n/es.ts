@@ -340,6 +340,13 @@ export const esMessages: MessageCatalog = {
     running: "Analizando...",
     notScoredBadge: "Sin puntuación",
     scoreLabel: "{{score}} / {{max}}",
+    ruleHttps: "Seguridad de transporte HTTPS",
+    ruleStatusCodes: "Códigos de estado HTTP explícitos",
+    ruleContentType: "Declaraciones explícitas de Content-Type",
+    ruleNounPaths: "Rutas basadas en sustantivos (sin verbos)",
+    ruleSafeGets: "Operaciones GET seguras de solo lectura",
+    notScoredNoSpec: "Sin puntuación: no hay especificación OpenAPI oficial publicada/verificada.",
+    readyToRun: "Especificación OpenAPI lista para REST Doctor (pulsa Ejecutar REST Doctor).",
   },
   missingApis: {
     title: "Tablero de APIs faltantes",

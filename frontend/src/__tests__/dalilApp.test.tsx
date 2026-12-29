@@ -1103,4 +1103,106 @@ describe("Dalil Frontend (Step 7)", () => {
       )
     ).toBeInTheDocument();
   });
+
+  it("syncs catalog filters in URL, targets base_url on docs APIs, and translates REST Doctor rules", async () => {
+    const user = userEvent.setup();
+    const docsApi: ApiEntry = {
+      ...LIVE_API,
+      id: "api-flouci-docs",
+      name: "Flouci Payment API",
+      slug: "flouci-payment-api",
+      base_url: "https://developers.flouci.com",
+      definition_url: "https://flouci.mintlify.site/introduction",
+      definition_format: "other",
+      auth_method: "api_key",
+      auth_passport: {
+        method: "api_key",
+        header: "Authorization: Bearer <PUBLIC_KEY>:<PRIVATE_KEY>",
+      },
+      rest_doctor_report: {
+        status: "analyzed",
+        score: 80,
+        max_score: 100,
+        summary: "Score 80/100 across 5 static REST checks.",
+        checks: [
+          {
+            id: "https_only",
+            label: "HTTPS Transport Security",
+            status: "pass",
+            points: 20,
+            max_points: 20,
+            reason: "All URLs use https://.",
+          },
+        ],
+      },
+    };
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url === "/api/v1/apis/flouci-payment-api") return mockJsonResponse(docsApi);
+        if (url.startsWith("/api/v1/apis/flouci-payment-api/checks")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            check_count: 0,
+            latest_result_kind: null,
+            time_window: null,
+            uptime_pct: null,
+            avg_latency_ms: null,
+            github_repo: null,
+            github_activity: {},
+            page: 1,
+            page_size: 12,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        if (url.startsWith("/api/v1/apis/flouci-payment-api/ratings")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            rating_count: 0,
+            avg_rating: null,
+            page: 1,
+            page_size: 12,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        return mockJsonResponse({
+          items: [docsApi],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    // 1. Initial URL params drive list layout and API category query
+    renderApp("/?category=Payments+%26+FinTech&view=list");
+    expect(await screen.findByText("Flouci Payment API")).toBeInTheDocument();
+    expect(screen.getByTestId("catalog-results")).toHaveAttribute("data-layout", "list");
+    expect(
+      requestedUrls.some((u) => u.includes("category=Payments") && u.includes("/api/v1/apis"))
+    ).toBe(true);
+
+    // 2. Detail snippets target base_url rather than HTML docs URL + French REST Doctor label
+    await user.click(screen.getByRole("link", { name: /Inspect Proof & Use API/i }));
+    expect(
+      await screen.findByText(/curl -sS -X GET "https:\/\/developers\.flouci\.com"/)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/curl -sS -X GET "https:\/\/flouci\.mintlify\.site/i)
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Language"), "fr");
+    expect(await screen.findByText("Sécurité de transport HTTPS")).toBeInTheDocument();
+  });
 });

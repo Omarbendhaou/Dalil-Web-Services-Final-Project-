@@ -674,3 +674,28 @@ Implement the 5 final pre-freeze fixes with tests, run all tests and `docker com
 ### Tests & Verification
 - `backend/.venv/Scripts/python.exe -m pytest -v`: **55 passed in 52.19s** (0 failures, 0 skipped).
 - `npm test` (`frontend/`): **10 passed (10)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded.
+
+---
+
+## Session 26 — 2026-12-29 — Critical Visitor Audit Fixes & Final Polish
+
+### Request
+Fix all issues identified during the strict visitor/auditor evaluation (`fix all of those`).
+
+### Actions Taken
+1. **Starter Snippet Target Resolution (`auth_passport.py`, `ai.py`, `snippets.ts`, `types/api.ts`):**
+   - Added `resolve_snippet_target_url` / `resolveSnippetTargetUrl` so non-OpenAPI documentation portals (`flouci.mintlify.site`, `docs.konnect.network`, `www.paymee.tn`) no longer receive API keys in starter snippets; snippets target `sample_endpoint` or `base_url` while keeping OpenAPI/direct JSON GET endpoints intact.
+2. **Real External OpenAPI Seed Coverage & Auto REST Doctor (`seed.py`, `proof.py`, `apis.py`):**
+   - Switched `bct-exchange-rate-api` to its real verified OpenAPI 3.0.3 spec (`https://allratestoday.com/openapi.json`) with `sample_endpoint` pointing to `/api/open/central-bank/bct?source=USD&target=TND`.
+   - Added `clictopay-unofficial-api` (`https://raw.githubusercontent.com/McZen-Technologies/clictopay-api/main/spec.json`, `is_official=false`) so REST Doctor demonstrates real score differentiation (`100` Dalil self-check, `90` BCT, `60` ClicToPay).
+   - Auto-run REST Doctor on newly approved OpenAPI entries (when `ENABLE_SCHEDULED_CHECKS=true`) and inside `run_scheduled_checks_once`.
+3. **SQL Pagination, Multi-Worker OAuth State, Rate-Limiter Eviction & Recipe Auth (`apis.py`, `oauth.py`, `v1/oauth.py`, `rate_limit.py`, `v1/ai.py`):**
+   - Replaced Python-side full-table filtering in `GET /api/v1/apis` with SQL filters (`tags`, `q`), `COUNT(*) OVER()`, and SQL `LIMIT`/`OFFSET` (keeping total SQL SELECT count `<= 4`).
+   - Replaced volatile in-memory OAuth state entries with HMAC-SHA256-signed JWT `state` tokens + single-use `jti` replay tracking (`OAuthStateStore`).
+   - Added periodic empty-bucket eviction in `SlidingWindowRateLimiter`, tightened anonymous AI rate limits (`min(5, RATE_LIMIT_AI_PER_MINUTE)`), and enforced owner/admin authorization on user-owned `GET /api/v1/recipes/{recipe_id}`.
+4. **Frontend UX, Localized REST Doctor Rules, Nginx `/mcp` Proxy & Strict Self-Hosted CSP (`CatalogPage.tsx`, `RestDoctorCard.tsx`, `i18n/*`, `McpSetupCard.tsx`, `index.html`, `index.css`, `nginx.conf`, `vite.config.ts`, `render.yaml`, `README.md`, `PLAN.md`):**
+   - Synced catalog search/filters/sort/page/view with URL query parameters (`useSearchParams`), localized REST Doctor rule labels and standard summary notices across all 5 languages, removed external Google Fonts CDN links to tighten CSP (`style-src 'self'; font-src 'self' data:`), added `/mcp` proxying in Nginx and Vite dev config, and updated stale `README.md` / `docs/PLAN.md` text.
+
+### Tests & Verification
+- `backend/.venv/Scripts/python.exe -m pytest -v`: **57 passed in 50.36s** (0 failures, 0 skipped).
+- `npm test` (`frontend/`): **11 passed (11)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `20.21s`.

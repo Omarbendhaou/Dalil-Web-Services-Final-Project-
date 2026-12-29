@@ -1,5 +1,6 @@
 import { Database, LayoutGrid, List, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ApiCard } from "../components/ApiCard";
 import type { AiPanelTab } from "../components/AiSidePanel";
 import {
@@ -24,20 +25,55 @@ export function CatalogPage({
 }) {
   const { user } = useAuth();
   const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [meta, setMeta] = useState<FilterMetadata | null>(null);
   const [apis, setApis] = useState<ApiEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
 
-  const [searchInput, setSearchInput] = useState("");
-  const [q, setQ] = useState("");
-  const [category, setCategory] = useState("");
-  const [platform, setPlatform] = useState("");
-  const [tag, setTag] = useState("");
-  const [environment, setEnvironment] = useState("");
-  const [sort, setSort] = useState<SortOption>("newest");
-  const [page, setPage] = useState(1);
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const q = searchParams.get("q") ?? "";
+  const category = searchParams.get("category") ?? "";
+  const platform = searchParams.get("platform") ?? "";
+  const tag = searchParams.get("tag") ?? "";
+  const environment = searchParams.get("environment") ?? "";
+  const rawSort = searchParams.get("sort");
+  const sort: SortOption =
+    rawSort === "name" || rawSort === "rating" || rawSort === "reliability"
+      ? rawSort
+      : "newest";
+  const rawPage = Number(searchParams.get("page") ?? "1");
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+  const layout: "grid" | "list" = searchParams.get("view") === "list" ? "list" : "grid";
+
+  const [searchInput, setSearchInput] = useState(q);
+
+  useEffect(() => {
+    setSearchInput(q);
+  }, [q]);
+
+  const updateQueryParams = useCallback(
+    (patch: Record<string, string | number | null | undefined>) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [key, val] of Object.entries(patch)) {
+          if (
+            val === undefined ||
+            val === null ||
+            val === "" ||
+            (key === "page" && Number(val) <= 1) ||
+            (key === "sort" && val === "newest") ||
+            (key === "view" && val === "grid")
+          ) {
+            next.delete(key);
+          } else {
+            next.set(key, String(val));
+          }
+        }
+        return next;
+      });
+    },
+    [setSearchParams]
+  );
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -108,19 +144,18 @@ export function CatalogPage({
 
   const handleSearchSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setPage(1);
-    setQ(searchInput.trim());
+    updateQueryParams({ q: searchInput.trim(), page: 1 });
   };
 
   const resetFilters = () => {
     setSearchInput("");
-    setQ("");
-    setCategory("");
-    setPlatform("");
-    setTag("");
-    setEnvironment("");
-    setSort("newest");
-    setPage(1);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams();
+      if (prev.get("view") === "list") {
+        next.set("view", "list");
+      }
+      return next;
+    });
   };
 
   const hasActiveFilters = Boolean(q || category || platform || tag || environment);
@@ -217,8 +252,7 @@ export function CatalogPage({
               id="filter-category"
               value={category}
               onChange={(e) => {
-                setCategory(e.target.value);
-                setPage(1);
+                updateQueryParams({ category: e.target.value, page: 1 });
               }}
               className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
             >
@@ -242,8 +276,7 @@ export function CatalogPage({
               id="filter-platform"
               value={platform}
               onChange={(e) => {
-                setPlatform(e.target.value);
-                setPage(1);
+                updateQueryParams({ platform: e.target.value, page: 1 });
               }}
               className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
             >
@@ -267,8 +300,7 @@ export function CatalogPage({
               id="filter-tag"
               value={tag}
               onChange={(e) => {
-                setTag(e.target.value);
-                setPage(1);
+                updateQueryParams({ tag: e.target.value, page: 1 });
               }}
               className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
             >
@@ -292,8 +324,7 @@ export function CatalogPage({
               id="filter-environment"
               value={environment}
               onChange={(e) => {
-                setEnvironment(e.target.value);
-                setPage(1);
+                updateQueryParams({ environment: e.target.value, page: 1 });
               }}
               className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
             >
@@ -317,8 +348,7 @@ export function CatalogPage({
               id="sort-apis"
               value={sort}
               onChange={(e) => {
-                setSort(e.target.value as SortOption);
-                setPage(1);
+                updateQueryParams({ sort: e.target.value as SortOption, page: 1 });
               }}
               className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
             >
@@ -338,7 +368,7 @@ export function CatalogPage({
               type="button"
               aria-pressed={layout === "grid"}
               aria-label={t("catalog.gridView")}
-              onClick={() => setLayout("grid")}
+              onClick={() => updateQueryParams({ view: "grid" })}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 layout === "grid"
                   ? "bg-cobalt text-white"
@@ -352,7 +382,7 @@ export function CatalogPage({
               type="button"
               aria-pressed={layout === "list"}
               aria-label={t("catalog.listView")}
-              onClick={() => setLayout("list")}
+              onClick={() => updateQueryParams({ view: "list" })}
               className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                 layout === "list"
                   ? "bg-cobalt text-white"
@@ -429,7 +459,7 @@ export function CatalogPage({
               <button
                 type="button"
                 disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                onClick={() => updateQueryParams({ page: Math.max(1, page - 1) })}
                 className="min-h-[38px] rounded-lg border border-hairline bg-canvas px-4 py-1.5 text-xs font-semibold text-ink disabled:opacity-40"
               >
                 {t("catalog.previousPage")}
@@ -440,7 +470,7 @@ export function CatalogPage({
               <button
                 type="button"
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                onClick={() => updateQueryParams({ page: Math.min(totalPages, page + 1) })}
                 className="min-h-[38px] rounded-lg border border-hairline bg-canvas px-4 py-1.5 text-xs font-semibold text-ink disabled:opacity-40"
               >
                 {t("catalog.nextPage")}

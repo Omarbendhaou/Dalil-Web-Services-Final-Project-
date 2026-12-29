@@ -50,6 +50,7 @@ export interface TimeWindow {
 export interface AuthPassport {
   method?: string;
   header?: string | null;
+  sample_endpoint?: string | null;
   notes?: string;
   sample_code?: {
     curl?: string;

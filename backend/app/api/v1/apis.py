@@ -8,7 +8,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import Text, asc, cast, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user_optional, require_roles
@@ -138,6 +138,7 @@ def _serialize_api(api: ApiEntry, *, stats: dict | None = None) -> dict:
             auth_method=api.auth_method,
             definition_url=api.definition_url,
             base_url=api.base_url,
+            definition_format=api.definition_format,
             existing=api.auth_passport or {},
         )
     if not data.get("rest_doctor_report"):
@@ -314,6 +315,23 @@ def list_apis(
                     requested_tags.append(cleaned)
 
     query_text = q.strip().lower() if q else ""
+    tags_text_col = func.lower(cast(ApiEntry.tags, Text))
+
+    for req_tag in requested_tags:
+        stmt = stmt.where(tags_text_col.contains(f'"{req_tag}"', autoescape=True))
+
+    if query_text:
+        stmt = stmt.where(
+            or_(
+                func.lower(ApiEntry.name).contains(query_text, autoescape=True),
+                func.lower(ApiEntry.description).contains(query_text, autoescape=True),
+                func.lower(ApiEntry.category).contains(query_text, autoescape=True),
+                tags_text_col.contains(query_text, autoescape=True),
+            )
+        )
+
+    count_base_stmt = stmt
+    offset = (page - 1) * page_size
 
     if sort == "name":
         stmt = stmt.order_by(asc(func.lower(ApiEntry.name)))
@@ -328,29 +346,19 @@ def list_apis(
     else:
         stmt = stmt.order_by(desc(ApiEntry.created_at))
 
-    candidates = db.scalars(stmt).all()
+    paged_stmt = stmt.add_columns(func.count().over().label("total_count")).offset(offset).limit(page_size)
+    rows = db.execute(paged_stmt).all()
+    if rows:
+        page_items = [row[0] for row in rows]
+        total = int(rows[0].total_count or len(page_items))
+    elif page > 1:
+        page_items = []
+        total = db.scalar(select(func.count()).select_from(count_base_stmt.subquery())) or 0
+    else:
+        page_items = []
+        total = 0
 
-    # Cross-DB portable filtering for JSON tag arrays and keyword search while preserving SQL sort order
-    filtered: list[ApiEntry] = []
-    for item in candidates:
-        item_tags = [str(t).lower() for t in (item.tags or [])]
-        if requested_tags and not any(req in item_tags for req in requested_tags):
-            continue
-        if query_text:
-            matches_text = (
-                query_text in item.name.lower()
-                or query_text in item.description.lower()
-                or query_text in item.category.lower()
-                or any(query_text in t for t in item_tags)
-            )
-            if not matches_text:
-                continue
-        filtered.append(item)
-
-    total = len(filtered)
     total_pages = max(1, math.ceil(total / page_size))
-    offset = (page - 1) * page_size
-    page_items = filtered[offset : offset + page_size]
     stats_by_api = _load_api_stats([api.id for api in page_items], db)
 
     prefix = get_settings().API_V1_PREFIX
@@ -443,6 +451,7 @@ def publish_api(
             auth_method=payload.auth_method,
             definition_url=safe_def_url,
             base_url=safe_base_url,
+            definition_format=payload.definition_format,
         ),
         rest_doctor_report=initial_rest_doctor,
         status="pending",
@@ -535,12 +544,13 @@ def update_api(
 
     if any(
         f in payload.model_fields_set
-        for f in ("auth_method", "definition_url", "base_url")
+        for f in ("auth_method", "definition_url", "base_url", "definition_format")
     ):
         api.auth_passport = build_auth_passport(
             auth_method=api.auth_method,
             definition_url=api.definition_url,
             base_url=api.base_url,
+            definition_format=api.definition_format,
             existing=api.auth_passport if "auth_method" not in payload.model_fields_set else None,
         )
 
@@ -588,17 +598,27 @@ def delete_api(
     "/apis/{slug}/moderation",
     summary="Approve or reject a submitted API (admin only)",
 )
-def moderate_api(
+async def moderate_api(
     slug: str,
     payload: ApiModerationRequest,
     _admin: User = Depends(require_roles("admin")),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    """Set API moderation status to approved or rejected."""
+    """Set API moderation status to approved or rejected (auto-runs REST Doctor when enabled)."""
     api = _require_api_by_slug(slug, db)
     api.status = payload.status
     db.commit()
     db.refresh(api)
+
+    if (
+        payload.status == "approved"
+        and api.definition_format == "openapi"
+        and get_settings().ENABLE_SCHEDULED_CHECKS
+        and (not api.rest_doctor_report or api.rest_doctor_report.get("status") != "analyzed")
+    ):
+        await run_rest_doctor_check(api, db)
+        db.refresh(api)
+
     stats_by_api = _load_api_stats([api.id], db)
     return JSONResponse(
         status_code=status.HTTP_200_OK,

@@ -83,7 +83,10 @@ def test_catalog_list_search_filters_sorting_pagination_and_links(
     # Filter by category
     fintech = client.get("/api/v1/apis", params={"category": "Payments & FinTech"})
     assert fintech.status_code == 200
-    assert fintech.json()["total"] == 4
+    expected_fintech = sum(
+        1 for entry in VERIFIED_TUNISIAN_APIS if entry["category"] == "Payments & FinTech"
+    )
+    assert fintech.json()["total"] == expected_fintech
 
     # Filter by tag (both ?tag= and ?tags= supported)
     edinar = client.get("/api/v1/apis", params={"tag": "e-dinar"})

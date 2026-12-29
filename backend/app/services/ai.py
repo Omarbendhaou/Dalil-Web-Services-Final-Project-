@@ -25,6 +25,7 @@ from app.schemas.ai import (
     LlmGoalStepsOutput,
     LlmRecommendationsOutput,
 )
+from app.services.auth_passport import resolve_snippet_target_url
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +191,12 @@ def append_llm_log(entry: dict) -> None:
 
 
 def _starter_code_for_api(api: ApiEntry) -> str:
-    url = api.definition_url or api.base_url
+    url = resolve_snippet_target_url(
+        definition_url=api.definition_url,
+        base_url=api.base_url,
+        definition_format=api.definition_format,
+        auth_passport=api.auth_passport if isinstance(api.auth_passport, dict) else None,
+    )
     header_line = ""
     custom_header = (
         api.auth_passport.get("header")

@@ -255,3 +255,21 @@ def test_github_oauth_pkce_callback_verifies_email_and_creates_provider(
     assert saved.oauth_sub == "98765"
     assert saved.role == "provider"
     get_settings.cache_clear()
+
+
+def test_signed_oauth_state_validates_across_worker_stores() -> None:
+    """HMAC-signed OAuth state can be verified by a fresh worker instance store."""
+    from app.services.oauth import OAuthStateStore
+
+    worker_a = OAuthStateStore()
+    worker_b = OAuthStateStore()
+    state = worker_a.create(
+        provider="google",
+        code_verifier="verifier-abc-123",
+        nonce="nonce-xyz-999",
+        redirect_uri="http://localhost:5173/auth/callback/google",
+    )
+    parsed = worker_b.consume(state, "google")
+    assert parsed.code_verifier == "verifier-abc-123"
+    assert parsed.nonce == "nonce-xyz-999"
+    assert parsed.redirect_uri == "http://localhost:5173/auth/callback/google"

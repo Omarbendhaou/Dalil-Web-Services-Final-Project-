@@ -340,6 +340,13 @@ export const frMessages: MessageCatalog = {
     running: "Analyse...",
     notScoredBadge: "Non notée",
     scoreLabel: "{{score}} / {{max}}",
+    ruleHttps: "Sécurité de transport HTTPS",
+    ruleStatusCodes: "Codes de statut HTTP explicites",
+    ruleContentType: "Déclarations Content-Type explicites",
+    ruleNounPaths: "Chemins orientés ressources (sans verbes)",
+    ruleSafeGets: "Opérations GET sûres (lecture seule)",
+    notScoredNoSpec: "Non notée : aucune spécification OpenAPI officielle publiée/vérifiée.",
+    readyToRun: "Spécification OpenAPI prête pour l'analyse statique REST Doctor (cliquez sur Lancer REST Doctor).",
   },
   missingApis: {
     title: "Tableau des API manquantes",
