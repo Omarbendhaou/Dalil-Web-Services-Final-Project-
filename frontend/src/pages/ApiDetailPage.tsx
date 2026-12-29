@@ -495,7 +495,7 @@ export function ApiDetailPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Column */}
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <section className="rounded-3xl border border-hairline bg-surface p-6 sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-2">
@@ -543,6 +543,7 @@ export function ApiDetailPage() {
                 {api.tags.map((tag) => (
                   <span
                     key={tag}
+                    dir="ltr"
                     className="rounded-full border border-hairline bg-canvas px-3 py-1 font-mono text-xs text-stone"
                   >
                     #{tag}
@@ -724,7 +725,7 @@ export function ApiDetailPage() {
               <p className="mt-4 text-sm text-stone">{t("proof.historyEmpty")}</p>
             ) : (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-start text-xs">
                   <thead>
                     <tr className="border-b border-hairline text-stone">
                       <th className="py-2 pe-3 font-semibold">{t("proof.columnWhen")}</th>
@@ -895,7 +896,7 @@ export function ApiDetailPage() {
         </div>
 
         {/* Right Telemetry & Endpoint Rail */}
-        <aside className="space-y-5">
+        <aside className="min-w-0 space-y-5">
           <div className="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cobalt">
               <Activity className="h-4 w-4" aria-hidden="true" />
@@ -907,7 +908,7 @@ export function ApiDetailPage() {
                 <dt className="font-semibold text-stone">
                   {t("detail.definitionUrl")}
                 </dt>
-                <dd className="mt-0.5 break-all font-mono text-ink">
+                <dd dir="ltr" className="mt-0.5 break-all text-start font-mono text-ink">
                   {safeDefinitionUrl ? (
                     <a
                       href={safeDefinitionUrl}
@@ -926,7 +927,7 @@ export function ApiDetailPage() {
 
               <div>
                 <dt className="font-semibold text-stone">{t("detail.baseUrl")}</dt>
-                <dd className="mt-0.5 break-all font-mono text-ink">
+                <dd dir="ltr" className="mt-0.5 break-all text-start font-mono text-ink">
                   {safeBaseUrl ?? api.base_url}
                 </dd>
               </div>

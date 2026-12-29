@@ -119,7 +119,10 @@ export function DebugAssistantCard({
             <div className="rounded-lg border border-saffron/30 bg-saffron-soft px-3 py-2 text-saffron">
               <strong>{t("ai.debugRedactedNotice")}</strong>{" "}
               <span className="font-mono">{result.redacted_types.join(", ")}</span>
-              <pre className="mt-1.5 whitespace-pre-wrap break-all font-mono text-[11px] text-ink">
+              <pre
+                dir="ltr"
+                className="mt-1.5 whitespace-pre-wrap break-all text-left font-mono text-[11px] text-ink"
+              >
                 {result.redacted_request}
               </pre>
             </div>

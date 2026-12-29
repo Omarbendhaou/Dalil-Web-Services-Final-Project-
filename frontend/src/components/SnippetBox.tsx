@@ -108,7 +108,8 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
       <div
         role="tabpanel"
         aria-label={activeLabel}
-        className="mt-3 overflow-x-auto rounded-xl bg-ink p-4 text-sm text-canvas"
+        dir="ltr"
+        className="mt-3 overflow-x-auto rounded-xl bg-ink p-4 text-left text-sm text-canvas"
       >
         <pre className="font-mono text-xs leading-relaxed sm:text-[13px]">
           <code>{snippets[activeTab]}</code>
@@ -116,7 +117,7 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
       </div>
 
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl border border-hairline bg-canvas p-4">
+        <div className="min-w-0 rounded-xl border border-hairline bg-canvas p-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cobalt">
             <KeyRound className="h-4 w-4" aria-hidden="true" />
             <span>{t("snippets.authPassportTitle")}</span>
@@ -131,13 +132,16 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
           )}
           {authNotes && <p className="mt-2 text-xs text-stone">{authNotes}</p>}
           {authSampleCurl && (
-            <pre className="mt-2.5 overflow-x-auto rounded-lg bg-ink p-2.5 font-mono text-[11px] text-canvas">
+            <pre
+              dir="ltr"
+              className="mt-2.5 overflow-x-auto rounded-lg bg-ink p-2.5 text-left font-mono text-[11px] text-canvas"
+            >
               <code>{authSampleCurl}</code>
             </pre>
           )}
         </div>
 
-        <div className="rounded-xl border border-hairline bg-canvas p-4">
+        <div className="min-w-0 rounded-xl border border-hairline bg-canvas p-4">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-saffron">
             <ShieldAlert className="h-4 w-4" aria-hidden="true" />
             <span>{t("snippets.warningsTitle")}</span>

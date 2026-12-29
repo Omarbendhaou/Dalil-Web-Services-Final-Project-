@@ -22,7 +22,16 @@ import type {
   User,
 } from "../types/api";
 
-const API_BASE = "/api/v1";
+const API_BASE = (() => {
+  const explicit = import.meta.env.VITE_API_BASE_URL?.trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+  const host = import.meta.env.VITE_API_HOST?.trim();
+  if (host) {
+    const origin = host.startsWith("http") ? host : `https://${host}`;
+    return `${origin.replace(/\/+$/, "")}/api/v1`;
+  }
+  return "/api/v1";
+})();
 const ACCESS_TOKEN_KEY = "dalil_access_token";
 const REFRESH_TOKEN_KEY = "dalil_refresh_token";
 const USER_KEY = "dalil_user";

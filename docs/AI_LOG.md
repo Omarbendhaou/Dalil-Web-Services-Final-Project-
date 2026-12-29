@@ -556,3 +556,34 @@ Implement Step 11: add English, French, Arabic (right-to-left), Spanish, and Ita
 
 ### Result
 - Step 11 complete and verified. Delivered cost/risk analysis for Facebook Login and emailed login links before building them; stopping before Step 12 (CI & Security Hardening).
+
+
+---
+
+## Session 22 — 2026-12-29 — Step 12: Feature Freeze Audit, Security Hardening, CI & Fresh Clone Verification
+
+### Request
+Feature freeze: review every application requirement in `DALIL_AGENT_BRIEF.md` and the specification PDFs (`done`, `partial`, `missing` with evidence), run a security review, dependency and secret scans, and CI, fix problems, and test a fresh clone.
+
+### Actions Taken
+1. **Requirements Audit & Security Review:**
+   - Audited all application features, security controls, REST conventions, 6-table DB schema, and documentation against `DALIL_AGENT_BRIEF.md`, `Project Name _ Dalil specifications.pdf`, and `API Project.pdf`.
+   - Verified zero real secrets leaked in workspace files (`Select-String` secret pattern scan flagged only synthetic test fixtures in `backend/tests/test_ai_and_ckan.py`), zero unsafe HTML/`dangerouslySetInnerHTML` usages in `frontend/src`, and `pip_audit -r backend/requirements.txt` returned `No known vulnerabilities found`.
+2. **Fixes Applied (No New Features Added):**
+   - **Frontend Dependency Vulnerabilities Fixed (`frontend/package.json`, `frontend/package-lock.json`):** `npm audit` initially reported 11 advisories (2 moderate, 6 high, 3 critical). Upgraded `react-router-dom` (`^7.18.8`), `vite` (`^6.4.6`), `postcss` (`^8.5.35`), `vitest` (`^5.1.2`), and `jsdom` (`^31.3.0`), bringing `npm audit --audit-level=moderate` down to **0 vulnerabilities**.
+   - **Security Header & Redirect Hardening (`frontend/nginx.conf`, `frontend/src/pages/AuthPage.tsx`):** Added `Content-Security-Policy` and `Permissions-Policy` headers on Nginx SPA responses, and enforced `protocol === "https:"` before redirecting to `authorization_url` during OAuth login.
+   - **GitHub Actions CI (`.github/workflows/ci.yml`):** Added automated CI jobs for backend (`pip-audit -r requirements.txt`, `pytest -v`), frontend (`npm ci`, `npm audit --audit-level=moderate`, `npm test`, `npm run build`), secret scanning (`gitleaks/gitleaks-action@v2`), and `docker compose --env-file .env.example config -q`.
+   - **Repo Hygiene (`.gitignore`):** Added `*.tsbuildinfo` so TypeScript incremental caches are never committed.
+3. **Local Commit & Fresh Clone Verification:**
+   - Created local commit (`b9d2acf`, not pushed to GitHub) and tested a genuine `git clone` into a clean isolated directory with `.env` configured from `.env.example`.
+
+### Tests & Verification
+- **Workspace Backend (`backend/.venv/Scripts/python.exe -m pytest -v`):** **52 passed in 49.37s** (0 failures, 0 skipped); `pip_audit -r backend/requirements.txt`: **No known vulnerabilities found**.
+- **Workspace Frontend (`npm audit --audit-level=moderate`, `npm test`, `npm run build`):** **0 vulnerabilities**, **7 passed (7)** (`vitest v5.1.2`), production bundle built cleanly (`tsc -b && vite build`).
+- **Fresh Clone Verification:**
+  - `git clone` + `.env` setup + `docker compose config -q`: exited `0` (`COMPOSE_EXIT=0`). *(Note: Docker Desktop Linux engine pipe `//./pipe/dockerDesktopLinuxEngine` was offline on Windows during this check, so live Docker containers could not be started yet.)*
+  - Fresh backend venv (`pip install -r requirements.txt pip-audit`, `pip_audit`, `alembic upgrade head` `0001`→`0006`, `python -m app.db.seed` seeded `9` APIs, `pytest -v`): **0 vulnerabilities**, **52 passed, 1 warning in 41.29s**.
+  - Fresh frontend (`npm ci`, `npm audit --audit-level=moderate`, `npm test`, `npm run build`): **0 vulnerabilities**, **7 passed (7)** (`vitest v5.1.2`), built cleanly in `15.05s`.
+
+### Result
+- Step 12 complete. Stopping before Step 13 (Final Check & Optional Hosting).

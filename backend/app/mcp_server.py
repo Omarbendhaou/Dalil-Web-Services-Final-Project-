@@ -126,27 +126,32 @@ mcp_server = create_dalil_mcp_server()
 
 def build_mcp_http_app():
     """Construct a fresh Streamable HTTP ASGI app + session manager."""
+    settings = get_settings()
+    allowed_hosts = [
+        "127.0.0.1",
+        "127.0.0.1:*",
+        "localhost",
+        "localhost:*",
+        "api",
+        "api:*",
+        "testserver",
+        "testserver:*",
+        *settings.mcp_allowed_hosts_list,
+    ]
+    allowed_origins = [
+        "http://127.0.0.1:*",
+        "http://localhost:*",
+        "http://api:*",
+        *settings.cors_origins_list,
+    ]
     return mcp_server.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
         stateless_http=True,
         transport_security=TransportSecuritySettings(
             enable_dns_rebinding_protection=True,
-            allowed_hosts=[
-                "127.0.0.1",
-                "127.0.0.1:*",
-                "localhost",
-                "localhost:*",
-                "api",
-                "api:*",
-                "testserver",
-                "testserver:*",
-            ],
-            allowed_origins=[
-                "http://127.0.0.1:*",
-                "http://localhost:*",
-                "http://api:*",
-            ],
+            allowed_hosts=allowed_hosts,
+            allowed_origins=allowed_origins,
         ),
     )
 

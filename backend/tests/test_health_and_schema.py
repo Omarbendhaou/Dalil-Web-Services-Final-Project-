@@ -65,3 +65,23 @@ def test_openapi_schema_exposes_health_endpoint(client: TestClient) -> None:
     assert response.status_code == 200
     schema = response.json()
     assert "/api/v1/health" in schema["paths"]
+
+
+def test_normalize_database_url_for_render_psycopg3() -> None:
+    """Verify Render postgres:// and postgresql:// URLs normalize to psycopg3."""
+    from app.core.config import Settings, normalize_database_url
+
+    assert (
+        normalize_database_url("postgres://dalil:pw@dpg-123/dalil")
+        == "postgresql+psycopg://dalil:pw@dpg-123/dalil"
+    )
+    assert (
+        normalize_database_url("postgresql://dalil:pw@dpg-123/dalil")
+        == "postgresql+psycopg://dalil:pw@dpg-123/dalil"
+    )
+    cfg = Settings(
+        DATABASE_URL="postgres://dalil:strong_render_pass_123@dpg-123/dalil",
+        JWT_SECRET_KEY="render-test-random-jwt-secret-key-min-32-chars",
+    )
+    assert cfg.DATABASE_URL.startswith("postgresql+psycopg://")
+    cfg.validate_security_settings()

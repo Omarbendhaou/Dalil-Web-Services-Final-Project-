@@ -1,11 +1,23 @@
 """Application settings loaded safely from environment variables."""
 
 from functools import lru_cache
+import os
 from urllib.parse import urlparse
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _WEAK_SECRET_PREFIXES = ("dev_only", "change_me", "example", "secret", "default", "test_secret")
+
+
+def normalize_database_url(url: str) -> str:
+    """Ensure managed PostgreSQL URLs (e.g. Render postgres://) use psycopg3."""
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
 
 
 class Settings(BaseSettings):
@@ -63,6 +75,27 @@ class Settings(BaseSettings):
         "http://localhost:5173/auth/callback/google,"
         "http://localhost:5173/auth/callback/github"
     )
+    MCP_ALLOWED_HOSTS: str = ""
+
+    @field_validator("DATABASE_URL", mode="before")
+    @classmethod
+    def _normalize_db_url(cls, value: object) -> object:
+        if isinstance(value, str):
+            return normalize_database_url(value)
+        return value
+
+    @property
+    def mcp_allowed_hosts_list(self) -> list[str]:
+        """Allow explicit MCP Host headers plus Render's RENDER_EXTERNAL_HOSTNAME."""
+        hosts = [
+            host.strip()
+            for host in self.MCP_ALLOWED_HOSTS.split(",")
+            if host.strip()
+        ]
+        render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+        if render_host and render_host not in hosts:
+            hosts.append(render_host)
+        return hosts
 
     @property
     def oauth_allowed_redirect_uris_list(self) -> list[str]:

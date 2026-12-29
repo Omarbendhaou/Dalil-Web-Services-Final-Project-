@@ -18,10 +18,15 @@ export function McpSetupCard({
   const [copied, setCopied] = useState(false);
 
   const configs = useMemo(() => {
-    const httpOrigin =
-      typeof window !== "undefined" && window.location.hostname
-        ? `${window.location.protocol}//${window.location.hostname}:8000/mcp`
-        : "http://localhost:8000/mcp";
+    const explicitMcp = import.meta.env.VITE_MCP_HTTP_URL?.trim();
+    const apiHost = import.meta.env.VITE_API_HOST?.trim();
+    const httpOrigin = explicitMcp
+      ? explicitMcp.replace(/\/+$/, "")
+      : apiHost
+        ? `${(apiHost.startsWith("http") ? apiHost : `https://${apiHost}`).replace(/\/+$/, "")}/mcp`
+        : typeof window !== "undefined" && window.location.hostname
+          ? `${window.location.protocol}//${window.location.hostname}:8000/mcp`
+          : "http://localhost:8000/mcp";
 
     return {
       http: JSON.stringify(
@@ -141,7 +146,10 @@ export function McpSetupCard({
         {copied ? t("mcp.copiedAnnouncement", { mode }) : ""}
       </p>
 
-      <pre className="overflow-x-auto rounded-xl bg-ink p-3 font-mono text-[11px] leading-relaxed text-canvas">
+      <pre
+        dir="ltr"
+        className="overflow-x-auto rounded-xl bg-ink p-3 text-left font-mono text-[11px] leading-relaxed text-canvas"
+      >
         <code>{configs[mode]}</code>
       </pre>
 

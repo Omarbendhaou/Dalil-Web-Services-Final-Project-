@@ -200,7 +200,7 @@ export function AiSidePanel({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="min-w-0 flex-1 overflow-y-auto p-5 space-y-5">
           {tab === "goal" && (
             <div className="space-y-4">
               <form onSubmit={handleGoalSubmit} className="space-y-3">
@@ -259,7 +259,7 @@ export function AiSidePanel({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-canvas px-3.5 py-2.5 text-xs">
                     <span className="font-semibold text-ink">{recipe.summary}</span>
-                    <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] text-cobalt">
+                    <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-cobalt">
                       {recipe.generation_mode === "gemini"
                         ? t("ai.modeGemini")
                         : t("ai.modeFallback")}
@@ -318,7 +318,10 @@ export function AiSidePanel({
                                 </>
                               )}
                             </button>
-                            <pre className="overflow-x-auto font-mono text-[11px] leading-relaxed">
+                            <pre
+                              dir="ltr"
+                              className="overflow-x-auto text-left font-mono text-[11px] leading-relaxed"
+                            >
                               <code>{step.starter_code}</code>
                             </pre>
                           </div>
@@ -335,7 +338,7 @@ export function AiSidePanel({
                     <span className="font-semibold text-ink">
                       {recommendations.summary}
                     </span>
-                    <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] text-cobalt">
+                    <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-cobalt">
                       {recommendations.generation_mode === "gemini"
                         ? t("ai.modeGemini")
                         : t("ai.modeFallback")}

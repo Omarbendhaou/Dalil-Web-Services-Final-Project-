@@ -89,6 +89,7 @@ export function ApiCard({ api, layout }: ApiCardProps) {
               {api.tags.slice(0, 4).map((tag) => (
                 <span
                   key={tag}
+                  dir="ltr"
                   className="rounded-full bg-canvas px-2.5 py-0.5 font-mono text-[11px] text-stone border border-hairline"
                 >
                   #{tag}
@@ -149,6 +150,7 @@ export function ApiCard({ api, layout }: ApiCardProps) {
             {api.tags.slice(0, 5).map((tag) => (
               <span
                 key={tag}
+                dir="ltr"
                 className="rounded-full border border-hairline bg-canvas px-2.5 py-0.5 font-mono text-[11px] text-stone"
               >
                 #{tag}
