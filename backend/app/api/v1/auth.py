@@ -1,10 +1,11 @@
 """Authentication endpoints: register, login, refresh, logout, and profile."""
 
+from urllib.parse import urlparse
 import uuid
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -13,7 +14,9 @@ from app.core.errors import AppError
 from app.core.rate_limit import rate_limit
 from app.core.security import (
     create_access_token,
+    create_action_token,
     create_refresh_token,
+    decode_action_token,
     decode_token,
     hash_password,
     needs_password_rehash,
@@ -24,13 +27,16 @@ from app.models.tables import ApiEntry, Rating, Recipe, SearchRequest, User
 from app.schemas.auth import (
     ChangePasswordRequest,
     DeleteAccountRequest,
+    EmailTokenRequest,
     LoginRequest,
+    PasswordResetConfirmRequest,
+    PasswordResetRequest,
     ProfileUpdateRequest,
     RefreshRequest,
     RegisterRequest,
     UserPublic,
 )
-from sqlalchemy import func
+from app.services.mailer import send_auth_email
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 _NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
@@ -100,11 +106,16 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> JSONRes
         role="provider",
         oauth_provider="local",
         preferred_lang=payload.preferred_lang,
+        email_verified=False,
         is_active=True,
     )
     db.add(user)
     db.commit()
     db.refresh(user)
+    verify_token = create_action_token(
+        user.id, user.email, "email_verify", user.token_version
+    )
+    send_auth_email(to_email=user.email, action_type="email_verify", token=verify_token)
     return _build_token_json(user, status_code=status.HTTP_201_CREATED)
 
 
@@ -141,6 +152,33 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> JSONResponse:
     return _build_token_json(user, status_code=status.HTTP_200_OK)
 
 
+def _verify_cookie_csrf_origin(request: Request) -> None:
+    """Block cross-site cookie refresh requests when Origin or Referer mismatches allowlist/host."""
+    settings = get_settings()
+    raw_origin = request.headers.get("origin") or ""
+    if not raw_origin:
+        raw_ref = request.headers.get("referer") or ""
+        if raw_ref:
+            parsed_ref = urlparse(raw_ref)
+            if parsed_ref.scheme and parsed_ref.netloc:
+                raw_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+    if not raw_origin:
+        return
+
+    allowed = set(settings.cors_origins_list)
+    host_hdr = (request.headers.get("host") or "").strip()
+    if host_hdr:
+        allowed.add(f"{request.url.scheme}://{host_hdr}")
+        allowed.add(f"https://{host_hdr}")
+        allowed.add(f"http://{host_hdr}")
+    if raw_origin.rstrip("/") not in {o.rstrip("/") for o in allowed}:
+        raise AppError(
+            status_code=403,
+            code="csrf_origin_mismatch",
+            message="Cross-site refresh origin is not allowed.",
+        )
+
+
 @router.post(
     "/refresh",
     summary="Rotate refresh token and issue a fresh access token",
@@ -152,6 +190,9 @@ def refresh_tokens(
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Validate and rotate the user's refresh token (body or HttpOnly cookie)."""
+    using_cookie = not (payload is not None and payload.refresh_token)
+    if using_cookie:
+        _verify_cookie_csrf_origin(request)
     raw_token = (
         payload.refresh_token
         if payload is not None and payload.refresh_token
@@ -314,3 +355,127 @@ def delete_me(
     resp = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
     resp.delete_cookie(key=_REFRESH_COOKIE_NAME, path=f"{get_settings().API_V1_PREFIX}/auth")
     return resp
+
+
+@router.post(
+    "/verify-email/request",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Send or resend email verification link for signed-in account",
+    dependencies=[Depends(rate_limit("auth_email", max_requests=5))],
+)
+def request_email_verification(
+    current_user: User = Depends(get_current_user),
+) -> JSONResponse:
+    """Queue a fresh 24h email verification token if not yet verified."""
+    if not current_user.email_verified:
+        token = create_action_token(
+            current_user.id,
+            current_user.email,
+            "email_verify",
+            current_user.token_version,
+        )
+        send_auth_email(
+            to_email=current_user.email,
+            action_type="email_verify",
+            token=token,
+        )
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content={"message": "Verification instructions sent if email was unverified."},
+    )
+
+
+@router.post(
+    "/verify-email/confirm",
+    summary="Confirm email verification using a signed action token",
+)
+def confirm_email_verification(
+    payload: EmailTokenRequest,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Mark a user's email_verified=True after validating the signed email_verify token."""
+    claims = decode_action_token(payload.token, expected_purpose="email_verify")
+    try:
+        user_id = uuid.UUID(str(claims["sub"]))
+        token_ver = int(claims.get("ver", -1))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AppError(status_code=401, code="invalid_token", message="Malformed token.") from exc
+
+    user = db.get(User, user_id)
+    if user is None or not user.is_active or user.token_version != token_ver:
+        raise AppError(
+            status_code=401,
+            code="invalid_or_expired_token",
+            message="Verification token is invalid or expired.",
+        )
+
+    user.email_verified = True
+    db.commit()
+    db.refresh(user)
+    return JSONResponse(status_code=status.HTTP_200_OK, content=_serialize_user(user))
+
+
+@router.post(
+    "/password-reset/request",
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Request a single-use password reset link (non-enumerating)",
+    dependencies=[Depends(rate_limit("auth_password_reset", max_requests=5))],
+)
+def request_password_reset(
+    payload: PasswordResetRequest,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Always return 202 Accepted; send reset token only if active local account exists."""
+    user = db.scalar(select(User).where(User.email == payload.email))
+    if user is not None and user.is_active and user.oauth_provider == "local":
+        token = create_action_token(
+            user.id, user.email, "password_reset", user.token_version
+        )
+        send_auth_email(
+            to_email=user.email,
+            action_type="password_reset",
+            token=token,
+        )
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content={"message": "If an account exists for that email, a reset link has been queued."},
+    )
+
+
+@router.post(
+    "/password-reset/confirm",
+    summary="Complete password reset using a single-use reset token",
+)
+def confirm_password_reset(
+    payload: PasswordResetConfirmRequest,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Verify reset token, set Argon2id password, and increment token_version to prevent replay."""
+    claims = decode_action_token(payload.token, expected_purpose="password_reset")
+    try:
+        user_id = uuid.UUID(str(claims["sub"]))
+        token_ver = int(claims.get("ver", -1))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AppError(status_code=401, code="invalid_token", message="Malformed token.") from exc
+
+    user = db.get(User, user_id)
+    if (
+        user is None
+        or not user.is_active
+        or user.oauth_provider != "local"
+        or user.token_version != token_ver
+    ):
+        raise AppError(
+            status_code=401,
+            code="invalid_or_expired_token",
+            message="Password reset token is invalid, expired, or already used.",
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    user.token_version += 1
+    db.commit()
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"message": "Password has been reset. You may now sign in."},
+        headers=_NO_STORE_HEADERS,
+    )

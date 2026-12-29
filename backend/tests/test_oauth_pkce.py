@@ -273,3 +273,40 @@ def test_signed_oauth_state_validates_across_worker_stores() -> None:
     assert parsed.code_verifier == "verifier-abc-123"
     assert parsed.nonce == "nonce-xyz-999"
     assert parsed.redirect_uri == "http://localhost:5173/auth/callback/google"
+
+
+def test_oauth_state_store_redis_nx_prevents_cross_worker_replay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When Redis is configured, OAuthStateStore SET NX blocks replay across separate worker stores."""
+    from app.core.errors import AppError
+    from app.services.oauth import OAuthStateStore
+
+    class FakeRedisNx:
+        def __init__(self) -> None:
+            self.seen: dict[str, str] = {}
+
+        def set(self, key: str, value: str, nx: bool = False, ex: int = 0) -> bool:
+            if nx and key in self.seen:
+                return False
+            self.seen[key] = value
+            return True
+
+    shared_redis = FakeRedisNx()
+    worker_a = OAuthStateStore()
+    worker_b = OAuthStateStore()
+    monkeypatch.setattr(worker_a, "_get_redis", lambda: shared_redis)
+    monkeypatch.setattr(worker_b, "_get_redis", lambda: shared_redis)
+
+    state = worker_a.create(
+        provider="github",
+        code_verifier="verifier-redis-1",
+        nonce="nonce-redis-1",
+        redirect_uri="http://localhost:5173/auth/callback/github",
+    )
+    consumed = worker_b.consume(state, "github")
+    assert consumed.code_verifier == "verifier-redis-1"
+
+    with pytest.raises(AppError) as replay_exc:
+        worker_a.consume(state, "github")
+    assert replay_exc.value.code == "invalid_or_expired_oauth_state"

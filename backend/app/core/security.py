@@ -127,3 +127,34 @@ def decode_token(token: str, expected_type: str) -> dict[str, Any]:
             headers={"WWW-Authenticate": "Bearer"},
         )
     return payload
+
+
+def create_action_token(
+    user_id: uuid.UUID,
+    email: str,
+    purpose: str,
+    token_version: int,
+    expires_delta: timedelta | None = None,
+) -> str:
+    """Create a short-lived signed single-use action token (email_verify or password_reset)."""
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    default_ttl = timedelta(hours=24) if purpose == "email_verify" else timedelta(minutes=15)
+    ttl = expires_delta if expires_delta is not None else default_ttl
+    payload = {
+        "sub": str(user_id),
+        "email": email,
+        "type": purpose,
+        "ver": token_version,
+        "jti": str(uuid.uuid4()),
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
+        "iat": int(now.timestamp()),
+        "exp": int((now + ttl).timestamp()),
+    }
+    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
+
+
+def decode_action_token(token: str, expected_purpose: str) -> dict[str, Any]:
+    """Decode and validate a single-use email_verify or password_reset token."""
+    return decode_token(token, expected_type=expected_purpose)

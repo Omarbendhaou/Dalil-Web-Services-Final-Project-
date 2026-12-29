@@ -48,6 +48,7 @@ def ensure_admin_from_env(db: Session, settings: Settings) -> bool:
         role="admin",
         oauth_provider="local",
         preferred_lang="en",
+        email_verified=True,
         is_active=True,
     )
     db.add(admin_user)

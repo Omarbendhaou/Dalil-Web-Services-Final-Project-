@@ -746,3 +746,33 @@ Implement the remaining suggestions from the `18.5 / 20` strict evaluation (`do 
 ### Tests & Verification
 - `backend/.venv/Scripts/python.exe -m pytest -v`: **61 passed in 64.99s** (0 failures, 0 skipped).
 - `npm test` (`frontend/`): **13 passed (13)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `20.63s`.
+
+
+---
+
+## Session 29 — 2026-12-29 — Final Hardening & Scalability Fixes (404 Route, StrictMode OAuth Guard, In-Memory Auth, Admin Pagination & Email Verification / Password Reset / Redis)
+
+### Request
+Implement items 1 through 5 from the `19.0 / 20` strict evaluation:
+1. Wildcard `404` fallback route (`*`) in React Router across all 5 languages.
+2. React `StrictMode` double-submit protection on `OAuthCallbackPage`.
+3. Remove `access_token` and `refresh_token` persistence from `window.localStorage` (in-memory `access_token` + `HttpOnly` refresh cookie + cookie CSRF `Origin`/`Referer` enforcement).
+4. Paginate `GET /api/v1/admin/users` and add pagination controls to `AdminPage`.
+5. Add email verification (`users.email_verified` via Alembic `0007_user_email_verified`), single-use password reset (`POST /api/v1/auth/password-reset/*` with `mailer.py` SMTP + redacted outbox fallback), and optional shared Redis backing (`REDIS_URL`, `redis==5.2.1`) for rate limiting and OAuth state replay protection.
+
+### Actions Taken
+1. **Frontend Routing, StrictMode OAuth & In-Memory Auth (`App.tsx`, `StateBlocks.tsx`, `OAuthCallbackPage.tsx`, `apiClient.ts`, `AuthContext.tsx`, `i18n/*`):**
+   - Added localized `<NotFoundState />` rendered for `<Route path="*" />`.
+   - Deduplicated in-flight OAuth PKCE callback requests in `OAuthCallbackPage.tsx` via `pendingAttemptRef` so React `StrictMode` double-effects reuse the single-use `state` attempt cleanly.
+   - Updated `storeAuthSession` in `apiClient.ts` so `access_token` lives strictly in module memory (`inMemoryAccessToken`) and removes legacy token keys from `localStorage`, while `AuthContext.tsx` silently calls `tryRefreshSession()` (`POST /auth/refresh` with `credentials: "include"`) after page reloads.
+   - Added CSRF `Origin`/`Referer` allowlist verification on cookie-based `POST /api/v1/auth/refresh` in `backend/app/api/v1/auth.py`.
+2. **Paginated Admin Users (`backend/app/api/v1/admin.py`, `AdminPage.tsx`, `types/api.ts`, `apiClient.ts`):**
+   - Added `page`, `page_size`, `total_pages`, and `_links` to `GET /api/v1/admin/users` using `COUNT(*) OVER()` and wired `Previous` / `Page X of Y` / `Next` controls in `AdminPage.tsx`.
+3. **Email Verification, Password Reset & Optional Redis (`0007_user_email_verified.py`, `tables.py`, `security.py`, `mailer.py`, `auth.py`, `oauth.py`, `rate_limit.py`, `AuthPage.tsx`, `MySubmissionsPage.tsx`):**
+   - Added `users.email_verified` (`0007_user_email_verified`) keeping the 6-table schema intact.
+   - Added `create_action_token` / `decode_action_token` bound to `user.token_version`, transactional `mailer.py` (STARTTLS SMTP or redacted outbox fallback + test sink), and `/auth/verify-email/{request,confirm}` + `/auth/password-reset/{request,confirm}` endpoints plus `"Forgot password?"`, `?reset_token=`, `?verify_token=`, and verification badge/resend controls in `AuthPage.tsx` & `MySubmissionsPage.tsx`.
+   - Added optional `REDIS_URL` support (`redis==5.2.1`) to `SlidingWindowRateLimiter` and `OAuthStateStore` (`SET ... NX EX`) with bounded in-memory fallbacks.
+
+### Tests & Verification
+- `backend\.venv\Scripts\python.exe -m pytest -v`: **65 passed in 83.26s** (`0` failures, `0` skipped).
+- `npm test` (`frontend/`): **14 passed (14)** (`vitest v5.1.2` in `41.91s`); `tsc -b && vite build` succeeded in `17.17s`.

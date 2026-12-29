@@ -193,6 +193,19 @@ export const arMessages: MessageCatalog = {
     continueWithGitHub: "المتابعة باستخدام GitHub",
     oauthCompleting: "جاري إتمام تسجيل الدخول الآمن...",
     oauthMissingCode: "رمز التفويض أو state مفقود من رابط العودة.",
+    forgotPasswordLink: "نسيت كلمة المرور؟",
+    forgotPasswordTitle: "إعادة تعيين كلمة المرور",
+    forgotPasswordSubtitle:
+      "أدخل بريدك الإلكتروني وسنرسل رابط إعادة تعيين صالحاً لمرة واحدة لمدة 15 دقيقة إن وجد حساب مطابق.",
+    sendResetButton: "إرسال رابط التعيين",
+    passwordResetRequested:
+      "إن وجد حساب محلي مطابق، فقد تم إرسال رابط إعادة تعيين كلمة المرور.",
+    resetPasswordTitle: "اختر كلمة مرور جديدة",
+    resetPasswordButton: "حفظ كلمة المرور الجديدة",
+    passwordResetCompleted:
+      "تم تحديث كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.",
+    emailVerifiedSuccess: "تم التحقق من البريد الإلكتروني بنجاح.",
+    backToSignIn: "العودة لتسجيل الدخول",
   },
   publish: {
     title: "نشر واجهة برمجة تونسية",
@@ -283,6 +296,11 @@ export const arMessages: MessageCatalog = {
     deleteAccountPasswordLabel: "تأكيد كلمة المرور الحالية",
     deleteAccountButton: "حذف حسابي",
     confirmDeleteAccountButton: "تأكيد حذف الحساب",
+    emailVerifiedBadge: "البريد الإلكتروني موثق",
+    emailUnverifiedBadge: "البريد غير موثق",
+    resendVerificationButton: "إعادة إرسال رابط التوثيق",
+    sendingVerification: "جاري الإرسال...",
+    verificationSentNotice: "تم إرسال رسالة توثيق البريد الإلكتروني.",
   },
   categories: {
     paymentsFintech: "المدفوعات والتكنولوجيا المالية",
@@ -334,6 +352,8 @@ export const arMessages: MessageCatalog = {
     retry: "إعادة المحاولة",
     unexpected: "حدث خطأ غير متوقع أثناء الاتصال بخادم دليل.",
     sessionExpired: "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مجدداً.",
+    notFoundTitle: "الصفحة غير موجودة",
+    notFoundBody: "الصفحة أو المسار المطلوب غير متوفر في دليل.",
   },
   ai: {
     openPanelButton: "الذكاء والبيانات",

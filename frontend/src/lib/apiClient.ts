@@ -38,6 +38,8 @@ const API_BASE = (() => {
 const ACCESS_TOKEN_KEY = "dalil_access_token";
 const REFRESH_TOKEN_KEY = "dalil_refresh_token";
 const USER_KEY = "dalil_user";
+let inMemoryAccessToken: string | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
 export class ApiRequestError extends Error {
   status: number;
@@ -73,19 +75,26 @@ export function getStoredUser(): User | null {
 }
 
 export function storeAuthSession(payload: AuthTokensResponse): void {
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, payload.access_token);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, payload.refresh_token);
+  inMemoryAccessToken = payload.access_token;
+  // Security: keep tokens out of localStorage; session persistence relies on the HttpOnly cookie.
+  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
   window.localStorage.setItem(USER_KEY, JSON.stringify(payload.user));
 }
 
 export function clearAuthSession(): void {
+  inMemoryAccessToken = null;
   window.localStorage.removeItem(ACCESS_TOKEN_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_KEY);
   window.localStorage.removeItem(USER_KEY);
 }
 
 function getAccessToken(): string | null {
-  return window.localStorage.getItem(ACCESS_TOKEN_KEY);
+  return inMemoryAccessToken ?? window.localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+export function hasAccessToken(): boolean {
+  return Boolean(getAccessToken());
 }
 
 function getRefreshToken(): string | null {
@@ -132,27 +141,35 @@ async function parseErrorResponse(resp: Response): Promise<ApiRequestError> {
   return new ApiRequestError(resp.status, code, message, details);
 }
 
-async function tryRefreshSession(): Promise<boolean> {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
-
-  try {
-    const resp = await fetch(`${API_BASE}/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: refreshToken }),
-    });
-    if (!resp.ok) {
-      clearAuthSession();
-      return false;
-    }
-    const tokens = (await resp.json()) as AuthTokensResponse;
-    storeAuthSession(tokens);
-    return true;
-  } catch {
-    return false;
+export async function tryRefreshSession(): Promise<boolean> {
+  if (refreshInFlight) {
+    return refreshInFlight;
   }
+  const refreshToken = getRefreshToken();
+
+  refreshInFlight = (async () => {
+    try {
+      const resp = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
+      });
+      if (!resp.ok) {
+        clearAuthSession();
+        return false;
+      }
+      const tokens = (await resp.json()) as AuthTokensResponse;
+      storeAuthSession(tokens);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 async function apiFetch<T>(
@@ -186,7 +203,7 @@ async function apiFetch<T>(
     );
   }
 
-  if (resp.status === 401 && auth && retryOn401 && getRefreshToken()) {
+  if (resp.status === 401 && auth && retryOn401 && (getRefreshToken() || getStoredUser())) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
       return apiFetch<T>(path, { ...options, retryOn401: false });
@@ -302,7 +319,13 @@ export const dalilApi = {
       body: JSON.stringify({ status }),
     }),
 
-  listAdminUsers: () => apiFetch<AdminUserListResponse>("/admin/users"),
+  listAdminUsers: (page = 1, pageSize = 20) => {
+    const qs = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+    });
+    return apiFetch<AdminUserListResponse>(`/admin/users?${qs.toString()}`);
+  },
 
   updateUserRole: (userId: string, role: "visitor" | "provider" | "admin") =>
     apiFetch<User>(`/admin/users/${encodeURIComponent(userId)}/role`, {
@@ -378,6 +401,32 @@ export const dalilApi = {
     });
     clearAuthSession();
   },
+
+  requestEmailVerification: () =>
+    apiFetch<{ message: string }>("/auth/verify-email/request", {
+      method: "POST",
+    }),
+
+  confirmEmailVerification: (token: string) =>
+    apiFetch<User>("/auth/verify-email/confirm", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ token }),
+    }),
+
+  requestPasswordReset: (email: string) =>
+    apiFetch<{ message: string }>("/auth/password-reset/request", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ email }),
+    }),
+
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    apiFetch<{ message: string }>("/auth/password-reset/confirm", {
+      method: "POST",
+      auth: false,
+      body: JSON.stringify({ token, new_password: newPassword }),
+    }),
 
   startOAuth: (provider: "google" | "github", redirectUri: string) => {
     const qs = new URLSearchParams({ redirect_uri: redirectUri });

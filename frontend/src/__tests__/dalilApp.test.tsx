@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
@@ -1395,10 +1396,13 @@ describe("Dalil Frontend (Step 7)", () => {
         requestedUrls.push(url);
         if (url === "/api/v1/auth/me") return mockJsonResponse(adminUser);
         if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
-        if (url === "/api/v1/admin/users") {
+        if (url.startsWith("/api/v1/admin/users?")) {
           return mockJsonResponse({
             items: [adminUser, memberUser],
             total: 2,
+            page: 1,
+            page_size: 20,
+            total_pages: 1,
             _links: {},
           });
         }
@@ -1482,5 +1486,150 @@ describe("Dalil Frontend (Step 7)", () => {
     expect(suspendButtons[0]).toBeDisabled();
     await user.click(suspendButtons[1]);
     expect(await screen.findByText(/Updated member@dalil\.tn/i)).toBeInTheDocument();
+  });
+
+  it("renders 404 fallback route, keeps login tokens out of localStorage, deduplicates OAuth StrictMode callback, and paginates admin users", async () => {
+    const user = userEvent.setup();
+    const adminUser: User = {
+      id: "admin-p-1",
+      email: "admin-p@dalil.tn",
+      full_name: "Admin Pageable",
+      role: "admin",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      email_verified: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    const page2User: User = {
+      id: "member-p-2",
+      email: "page2-dev@dalil.tn",
+      full_name: "Page Two Dev",
+      role: "provider",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      email_verified: false,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+
+    let oauthCallbackCalls = 0;
+    const authHeadersSeen: Array<string | null> = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const headers = new Headers(init?.headers || {});
+        if (headers.has("Authorization")) {
+          authHeadersSeen.push(headers.get("Authorization"));
+        }
+        if (url === "/api/v1/auth/login" && init?.method === "POST") {
+          return mockJsonResponse({
+            access_token: "test-tok-1",
+            refresh_token: "test-ref-1",
+            token_type: "bearer",
+            expires_in: 1800,
+            user: adminUser,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/auth/password-reset/request" && init?.method === "POST") {
+          return mockJsonResponse({ message: "Sent" }, 202);
+        }
+        if (url === "/api/v1/auth/oauth/google/callback" && init?.method === "POST") {
+          oauthCallbackCalls += 1;
+          return mockJsonResponse({
+            access_token: "test-oa-1",
+            refresh_token: "test-oc-1",
+            token_type: "bearer",
+            expires_in: 1800,
+            user: adminUser,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/auth/me") {
+          return mockJsonResponse(adminUser);
+        }
+        if (url.startsWith("/api/v1/admin/users")) {
+          const isPage2 = url.includes("page=2");
+          return mockJsonResponse({
+            items: [isPage2 ? page2User : adminUser],
+            total: 2,
+            page: isPage2 ? 2 : 1,
+            page_size: 1,
+            total_pages: 2,
+            _links: {},
+          });
+        }
+        if (url.startsWith("/api/v1/meta/filters")) {
+          return mockJsonResponse(FILTER_META);
+        }
+        return mockJsonResponse({
+          items: [LIVE_API],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    // 1. Unknown route renders 404 fallback
+    const { unmount } = renderApp("/route-that-does-not-exist");
+    expect(await screen.findByText("Page not found")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to catalog" })).toHaveAttribute("href", "/");
+    unmount();
+
+    // 2. AuthPage forgot-password + login never leaks tokens into localStorage
+    const authRender = renderApp("/auth");
+    await user.click(await screen.findByRole("button", { name: "Forgot password?" }));
+    await user.type(screen.getByLabelText("Email address"), "forgetful@dalil.tn");
+    await user.click(screen.getByRole("button", { name: "Send reset link" }));
+    expect(
+      await screen.findByText(/If a matching local account exists, a password reset link/i)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back to Sign In" }));
+
+    await user.clear(screen.getByLabelText("Email address"));
+    await user.type(screen.getByLabelText("Email address"), "admin-p@dalil.tn");
+    await user.type(screen.getByLabelText("Password"), "AdminPass1122");
+    await user.click(screen.getByRole("button", { name: "Sign In" }));
+    await waitFor(() => {
+      expect(window.localStorage.getItem("dalil_user")).toContain("admin-p@dalil.tn");
+    });
+    expect(window.localStorage.getItem("dalil_access_token")).toBeNull();
+    expect(window.localStorage.getItem("dalil_refresh_token")).toBeNull();
+
+    // Admin Users & Roles tab uses in-memory Bearer token and paginates to page 2
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    await user.click(within(nav).getByRole("link", { name: "Admin Approval" }));
+    await user.click(await screen.findByRole("tab", { name: "Users & Roles" }));
+    expect(
+      await screen.findByRole("heading", { name: "admin-p@dalil.tn" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(authHeadersSeen).toContain("Bearer test-tok-1");
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("page2-dev@dalil.tn")).toBeInTheDocument();
+    authRender.unmount();
+
+    // 3. OAuthCallbackPage under React StrictMode submits callback only once
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={["/auth/callback/google?code=c1&state=s1"]}>
+          <I18nProvider>
+            <AuthProvider>
+              <AppRoutes />
+            </AuthProvider>
+          </I18nProvider>
+        </MemoryRouter>
+      </StrictMode>
+    );
+    await waitFor(() => {
+      expect(oauthCallbackCalls).toBe(1);
+    });
   });
 });

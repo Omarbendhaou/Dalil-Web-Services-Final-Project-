@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ErrorBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
@@ -13,6 +13,9 @@ export function OAuthCallbackPage() {
   const navigate = useNavigate();
 
   const [error, setError] = useState<string | null>(null);
+  const pendingAttemptRef = useRef<{ key: string; promise: Promise<unknown> } | null>(
+    null
+  );
 
   useEffect(() => {
     const code = searchParams.get("code");
@@ -34,8 +37,16 @@ export function OAuthCallbackPage() {
     }
 
     const redirectUri = `${window.location.origin}/auth/callback/${provider}`;
+    const attemptKey = `${provider}:${code}:${state}`;
+    if (!pendingAttemptRef.current || pendingAttemptRef.current.key !== attemptKey) {
+      pendingAttemptRef.current = {
+        key: attemptKey,
+        promise: completeOAuth(provider, code, state, redirectUri),
+      };
+    }
+
     let active = true;
-    completeOAuth(provider, code, state, redirectUri)
+    pendingAttemptRef.current.promise
       .then(() => {
         if (!active) return;
         let nextTarget = "/";

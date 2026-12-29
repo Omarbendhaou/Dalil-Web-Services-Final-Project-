@@ -196,6 +196,19 @@ export const esMessages: MessageCatalog = {
     continueWithGitHub: "Continuar con GitHub",
     oauthCompleting: "Completando inicio de sesión seguro...",
     oauthMissingCode: "Falta el código de autorización o state en el retorno.",
+    forgotPasswordLink: "¿Olvidaste tu contraseña?",
+    forgotPasswordTitle: "Restablecer contraseña",
+    forgotPasswordSubtitle:
+      "Ingresa tu correo y te enviaremos un enlace de un solo uso (15 min) si existe una cuenta.",
+    sendResetButton: "Enviar enlace",
+    passwordResetRequested:
+      "Si existe una cuenta local coincidente, se ha enviado un enlace de restablecimiento.",
+    resetPasswordTitle: "Elegir nueva contraseña",
+    resetPasswordButton: "Guardar nueva contraseña",
+    passwordResetCompleted:
+      "Contraseña actualizada correctamente. Ya puedes iniciar sesión.",
+    emailVerifiedSuccess: "Correo electrónico verificado correctamente.",
+    backToSignIn: "Volver a iniciar sesión",
   },
   publish: {
     title: "Publicar una API tunecina",
@@ -286,6 +299,11 @@ export const esMessages: MessageCatalog = {
     deleteAccountPasswordLabel: "Confirmar contraseña actual",
     deleteAccountButton: "Eliminar mi cuenta",
     confirmDeleteAccountButton: "Confirmar eliminación",
+    emailVerifiedBadge: "Correo verificado",
+    emailUnverifiedBadge: "Correo sin verificar",
+    resendVerificationButton: "Reenviar correo de verificación",
+    sendingVerification: "Enviando...",
+    verificationSentNotice: "Correo de verificación enviado.",
   },
   categories: {
     paymentsFintech: "Pagos y FinTech",
@@ -337,6 +355,8 @@ export const esMessages: MessageCatalog = {
     retry: "Reintentar",
     unexpected: "Ocurrió un error al contactar con la API de Dalil.",
     sessionExpired: "Tu sesión expiró. Inicia sesión nuevamente.",
+    notFoundTitle: "Página no encontrada",
+    notFoundBody: "La página o ruta de Dalil solicitada no existe o fue movida.",
   },
   ai: {
     openPanelButton: "IA y Open Data",

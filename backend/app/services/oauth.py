@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import logging
 import secrets
 from threading import Lock
 import time
@@ -60,6 +61,26 @@ class OAuthStateStore:
         self._max_jtis = max_jtis
         self._consumed_jtis: dict[str, float] = {}
         self._lock = Lock()
+        self._redis_url: str | None = None
+        self._redis_client = None
+
+    def _get_redis(self):
+        url = get_settings().REDIS_URL.strip()
+        if not url:
+            return None
+        if self._redis_client is not None and self._redis_url == url:
+            return self._redis_client
+        try:
+            import redis
+
+            self._redis_client = redis.Redis.from_url(
+                url, decode_responses=True, socket_timeout=1.5
+            )
+            self._redis_url = url
+            return self._redis_client
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Redis JTI store unavailable: %s", exc)
+            return None
 
     def _purge_expired_locked(self, now_ts: float) -> None:
         expired = [k for k, exp_ts in self._consumed_jtis.items() if exp_ts <= now_ts]
@@ -131,6 +152,33 @@ class OAuthStateStore:
         jti = str(payload.get("jti") or "")
         exp_ts = float(payload.get("exp") or 0)
         now_ts = time.time()
+        ttl_remaining = max(1, int(exp_ts - now_ts))
+        redis_client = self._get_redis()
+        if redis_client is not None and jti:
+            try:
+                inserted = redis_client.set(
+                    f"dalil:oauth:jti:{jti}", "1", nx=True, ex=ttl_remaining
+                )
+                if not inserted:
+                    raise AppError(
+                        status_code=400,
+                        code="invalid_or_expired_oauth_state",
+                        message="OAuth state parameter is invalid, expired, or already used.",
+                    )
+                return PendingOAuthState(
+                    provider=provider,
+                    code_verifier=str(payload.get("code_verifier") or ""),
+                    nonce=str(payload.get("nonce") or ""),
+                    redirect_uri=str(payload.get("redirect_uri") or ""),
+                    expires_at=exp_ts,
+                )
+            except AppError:
+                raise
+            except Exception as exc:
+                logging.getLogger(__name__).warning(
+                    "Redis OAuth replay check failed; falling back to local memory: %s", exc
+                )
+
         with self._lock:
             self._purge_expired_locked(now_ts)
             if not jti or jti in self._consumed_jtis:
@@ -463,6 +511,7 @@ def _upsert_oauth_user(
             if user.oauth_provider == "local" and user.oauth_sub is None:
                 user.oauth_provider = provider
                 user.oauth_sub = oauth_sub
+            user.email_verified = True
             if not user.full_name and full_name:
                 user.full_name = full_name
             db.commit()
@@ -477,6 +526,7 @@ def _upsert_oauth_user(
             oauth_provider=provider,
             oauth_sub=oauth_sub,
             preferred_lang="en",
+            email_verified=True,
             is_active=True,
         )
         db.add(user)

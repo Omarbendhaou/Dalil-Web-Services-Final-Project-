@@ -80,6 +80,35 @@ class DeleteAccountRequest(BaseModel):
     password: str | None = Field(default=None, max_length=128)
 
 
+class EmailTokenRequest(BaseModel):
+    """Token payload for email verification confirmation."""
+
+    token: str = Field(min_length=10, max_length=2048)
+
+
+class PasswordResetRequest(BaseModel):
+    """Payload to request a single-use password reset link."""
+
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    """Payload to complete password reset with token and new password."""
+
+    token: str = Field(min_length=10, max_length=2048)
+    new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
+
 class RoleUpdateRequest(BaseModel):
     """Admin-only payload to change a user's role."""
 
@@ -103,6 +132,7 @@ class UserPublic(BaseModel):
     role: AllowedRole
     oauth_provider: str
     preferred_lang: AllowedLang
+    email_verified: bool = False
     is_active: bool
     created_at: datetime
     _links: dict[str, str] = {}

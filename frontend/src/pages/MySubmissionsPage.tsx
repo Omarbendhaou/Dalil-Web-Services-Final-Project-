@@ -30,6 +30,9 @@ export function MySubmissionsPage() {
   const [deletePw, setDeletePw] = useState("");
   const [deletingAcct, setDeletingAcct] = useState(false);
   const [deleteAcctError, setDeleteAcctError] = useState<string | null>(null);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const loadMine = useCallback(async () => {
     if (!user) {
@@ -294,15 +297,62 @@ export function MySubmissionsPage() {
         aria-labelledby="account-security-heading"
         className="rounded-2xl border border-hairline bg-surface p-6 space-y-5"
       >
-        <div className="flex items-start gap-2.5">
-          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden="true" />
-          <div>
-            <h2 id="account-security-heading" className="text-lg font-bold text-ink">
-              {t("submissions.securityTitle")}
-            </h2>
-            <p className="mt-1 text-xs text-stone">{t("submissions.securitySubtitle")}</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden="true" />
+            <div>
+              <h2 id="account-security-heading" className="text-lg font-bold text-ink">
+                {t("submissions.securityTitle")}
+              </h2>
+              <p className="mt-1 text-xs text-stone">{t("submissions.securitySubtitle")}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                user.email_verified
+                  ? "border-emeraldProof/30 bg-emeraldProof-soft text-emeraldProof"
+                  : "border-saffron/30 bg-saffron-soft text-saffron"
+              }`}
+            >
+              {user.email_verified
+                ? t("submissions.emailVerifiedBadge")
+                : t("submissions.emailUnverifiedBadge")}
+            </span>
+            {!user.email_verified && (
+              <button
+                type="button"
+                disabled={verifyBusy}
+                onClick={async () => {
+                  setVerifyBusy(true);
+                  setVerifyError(null);
+                  setVerifyNotice(null);
+                  try {
+                    await dalilApi.requestEmailVerification();
+                    setVerifyNotice(t("submissions.verificationSentNotice"));
+                  } catch (err) {
+                    setVerifyError(
+                      err instanceof ApiRequestError
+                        ? err.message
+                        : t("errors.unexpected")
+                    );
+                  } finally {
+                    setVerifyBusy(false);
+                  }
+                }}
+                className="min-h-[34px] rounded-xl border border-cobalt/30 bg-cobalt-soft px-3 py-1 text-xs font-semibold text-cobalt hover:bg-cobalt hover:text-white disabled:opacity-50"
+              >
+                {verifyBusy
+                  ? t("submissions.sendingVerification")
+                  : t("submissions.resendVerificationButton")}
+              </button>
+            )}
           </div>
         </div>
+
+        {verifyError && <ErrorBanner message={verifyError} />}
+        {verifyNotice && <SuccessBanner message={verifyNotice} />}
 
         <div className="grid gap-6 md:grid-cols-2">
           <div className="rounded-xl border border-hairline bg-canvas p-4 space-y-3">

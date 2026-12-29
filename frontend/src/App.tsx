@@ -2,6 +2,7 @@ import { useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AiSidePanel, type AiPanelTab } from "./components/AiSidePanel";
 import { Header } from "./components/Header";
+import { NotFoundState } from "./components/StateBlocks";
 import { AuthProvider } from "./context/AuthContext";
 import { I18nProvider, useTranslation } from "./i18n";
 import { AdminPage } from "./pages/AdminPage";
@@ -39,6 +40,7 @@ export function AppRoutes() {
           <Route path="/publish" element={<PublishPage />} />
           <Route path="/my-submissions" element={<MySubmissionsPage />} />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="*" element={<NotFoundState />} />
         </Routes>
       </main>
       <AiSidePanel

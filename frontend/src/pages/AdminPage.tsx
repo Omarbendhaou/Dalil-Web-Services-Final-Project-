@@ -14,6 +14,8 @@ export function AdminPage() {
   const [statusFilter, setStatusFilter] = useState<ApiStatus>("pending");
   const [items, setItems] = useState<ApiEntry[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersTotalPages, setUsersTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -29,8 +31,9 @@ export function AdminPage() {
     setError(null);
     try {
       if (section === "users") {
-        const res = await dalilApi.listAdminUsers();
+        const res = await dalilApi.listAdminUsers(usersPage, 20);
         setUsers(res.items);
+        setUsersTotalPages(Math.max(1, res.total_pages ?? 1));
       } else {
         const res = await dalilApi.listApis({ status: statusFilter, pageSize: 50 });
         setItems(res.items);
@@ -42,7 +45,7 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, section, statusFilter, t]);
+  }, [user, section, statusFilter, usersPage, t]);
 
   useEffect(() => {
     void loadQueue();
@@ -310,6 +313,38 @@ export function AdminPage() {
                 </article>
               );
             })}
+
+            {usersTotalPages > 1 && (
+              <nav
+                aria-label="Admin users pagination"
+                className="flex items-center justify-between rounded-2xl border border-hairline bg-surface px-4 py-3"
+              >
+                <button
+                  type="button"
+                  disabled={usersPage <= 1}
+                  onClick={() => setUsersPage((prev) => Math.max(1, prev - 1))}
+                  className="min-h-[38px] rounded-lg border border-hairline bg-canvas px-4 py-1.5 text-xs font-semibold text-ink disabled:opacity-40"
+                >
+                  {t("catalog.previousPage")}
+                </button>
+                <span className="font-mono text-xs text-stone tabular-nums">
+                  {t("catalog.pageSummary", {
+                    page: usersPage,
+                    totalPages: usersTotalPages,
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={usersPage >= usersTotalPages}
+                  onClick={() =>
+                    setUsersPage((prev) => Math.min(usersTotalPages, prev + 1))
+                  }
+                  className="min-h-[38px] rounded-lg border border-hairline bg-canvas px-4 py-1.5 text-xs font-semibold text-ink disabled:opacity-40"
+                >
+                  {t("catalog.nextPage")}
+                </button>
+              </nav>
+            )}
           </div>
         )
       ) : items.length === 0 ? (

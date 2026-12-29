@@ -195,6 +195,19 @@ export const enMessages = {
     continueWithGitHub: "Continue with GitHub",
     oauthCompleting: "Completing secure sign-in...",
     oauthMissingCode: "Authorization code or state parameter missing from callback.",
+    forgotPasswordLink: "Forgot password?",
+    forgotPasswordTitle: "Reset your password",
+    forgotPasswordSubtitle:
+      "Enter your email address and we will send a single-use 15-minute password reset link if an account matches.",
+    sendResetButton: "Send reset link",
+    passwordResetRequested:
+      "If a matching local account exists, a password reset link has been sent.",
+    resetPasswordTitle: "Choose a new password",
+    resetPasswordButton: "Save new password",
+    passwordResetCompleted:
+      "Password updated successfully. You can now sign in with your new password.",
+    emailVerifiedSuccess: "Email address verified successfully.",
+    backToSignIn: "Back to Sign In",
   },
   publish: {
     title: "Publish a Tunisian API",
@@ -286,6 +299,11 @@ export const enMessages = {
     deleteAccountPasswordLabel: "Confirm current password",
     deleteAccountButton: "Delete my account",
     confirmDeleteAccountButton: "Confirm account deletion",
+    emailVerifiedBadge: "Email verified",
+    emailUnverifiedBadge: "Email unverified",
+    resendVerificationButton: "Resend verification email",
+    sendingVerification: "Sending...",
+    verificationSentNotice: "Verification email dispatched. Check your inbox (or server outbox in dev).",
   },
   categories: {
     paymentsFintech: "Payments & FinTech",
@@ -337,6 +355,8 @@ export const enMessages = {
     retry: "Try again",
     unexpected: "Something went wrong while contacting the Dalil API.",
     sessionExpired: "Your session expired. Please sign in again.",
+    notFoundTitle: "Page not found",
+    notFoundBody: "The Dalil page or route you requested does not exist or moved.",
   },
   ai: {
     openPanelButton: "AI & Open Data",

@@ -196,6 +196,19 @@ export const frMessages: MessageCatalog = {
     continueWithGitHub: "Continuer avec GitHub",
     oauthCompleting: "Finalisation de la connexion sécurisée...",
     oauthMissingCode: "Code d'autorisation ou paramètre state manquant.",
+    forgotPasswordLink: "Mot de passe oublié ?",
+    forgotPasswordTitle: "Réinitialiser votre mot de passe",
+    forgotPasswordSubtitle:
+      "Entrez votre adresse e-mail pour recevoir un lien de réinitialisation à usage unique (15 min) si un compte correspond.",
+    sendResetButton: "Envoyer le lien",
+    passwordResetRequested:
+      "Si un compte local correspond, un lien de réinitialisation a été envoyé.",
+    resetPasswordTitle: "Choisir un nouveau mot de passe",
+    resetPasswordButton: "Enregistrer le mot de passe",
+    passwordResetCompleted:
+      "Mot de passe mis à jour. Vous pouvez maintenant vous connecter.",
+    emailVerifiedSuccess: "Adresse e-mail vérifiée avec succès.",
+    backToSignIn: "Retour à la connexion",
   },
   publish: {
     title: "Publier une API tunisienne",
@@ -286,6 +299,11 @@ export const frMessages: MessageCatalog = {
     deleteAccountPasswordLabel: "Confirmer le mot de passe actuel",
     deleteAccountButton: "Supprimer mon compte",
     confirmDeleteAccountButton: "Confirmer la suppression",
+    emailVerifiedBadge: "E-mail vérifié",
+    emailUnverifiedBadge: "E-mail non vérifié",
+    resendVerificationButton: "Renvoyer l'e-mail de vérification",
+    sendingVerification: "Envoi...",
+    verificationSentNotice: "E-mail de vérification envoyé.",
   },
   categories: {
     paymentsFintech: "Paiements & FinTech",
@@ -337,6 +355,8 @@ export const frMessages: MessageCatalog = {
     retry: "Réessayer",
     unexpected: "Une erreur est survenue lors de l'appel à l'API Dalil.",
     sessionExpired: "Votre session a expiré. Veuillez vous reconnecter.",
+    notFoundTitle: "Page introuvable",
+    notFoundBody: "La page ou route Dalil demandée n'existe pas ou a été déplacée.",
   },
   ai: {
     openPanelButton: "IA & Open Data",

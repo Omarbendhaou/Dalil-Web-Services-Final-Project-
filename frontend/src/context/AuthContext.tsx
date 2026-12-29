@@ -10,6 +10,8 @@ import {
   clearAuthSession,
   dalilApi,
   getStoredUser,
+  hasAccessToken,
+  tryRefreshSession,
 } from "../lib/apiClient";
 import type { User } from "../types/api";
 
@@ -44,6 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     try {
+      if (!hasAccessToken()) {
+        await tryRefreshSession();
+      }
       const me = await dalilApi.getMe();
       setUser(me);
       window.localStorage.setItem("dalil_user", JSON.stringify(me));

@@ -29,6 +29,7 @@ export interface User {
   oauth_provider: string;
   preferred_lang: string;
   is_active: boolean;
+  email_verified?: boolean;
   created_at: string;
 }
 
@@ -144,6 +145,9 @@ export interface ApiListResponse {
 export interface AdminUserListResponse {
   items: User[];
   total: number;
+  page?: number;
+  page_size?: number;
+  total_pages?: number;
   _links: Record<string, string>;
 }
 
@@ -191,6 +195,9 @@ export interface CheckListResponse {
 export interface AdminUserListResponse {
   items: User[];
   total: number;
+  page?: number;
+  page_size?: number;
+  total_pages?: number;
   _links: Record<string, string>;
 }
 
@@ -218,6 +225,9 @@ export interface RatingListResponse {
 export interface AdminUserListResponse {
   items: User[];
   total: number;
+  page?: number;
+  page_size?: number;
+  total_pages?: number;
   _links: Record<string, string>;
 }
 
@@ -362,5 +372,8 @@ export interface SearchRequestListResponse {
 export interface AdminUserListResponse {
   items: User[];
   total: number;
+  page?: number;
+  page_size?: number;
+  total_pages?: number;
   _links: Record<string, string>;
 }

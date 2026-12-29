@@ -461,3 +461,192 @@ def test_http_only_refresh_cookie_and_admin_user_status_suspension(
         ).status_code
         == 200
     )
+
+
+def test_email_verification_and_single_use_password_reset(
+    client: TestClient,
+) -> None:
+    """Registration dispatches verification email; password reset is non-enumerating and single-use."""
+    from app.services.mailer import set_test_mail_sink
+
+    sent_emails: list[dict] = []
+    set_test_mail_sink(sent_emails.append)
+    try:
+        reg = _register(client, "verify-me@dalil.tn", "TestPass1122")
+        assert reg.status_code == 201
+        body = reg.json()
+        assert body["user"]["email_verified"] is False
+        assert len(sent_emails) == 1
+        assert sent_emails[0]["action_type"] == "email_verify"
+        verify_token = sent_emails[0]["token"]
+
+        confirmed = client.post(
+            "/api/v1/auth/verify-email/confirm",
+            json={"token": verify_token},
+        )
+        assert confirmed.status_code == 200
+        assert confirmed.json()["email_verified"] is True
+
+        # Resend endpoint stays 202 and doesn't leak token in response
+        resend = client.post(
+            "/api/v1/auth/verify-email/request",
+            headers={"Authorization": f"Bearer {body['access_token']}"},
+        )
+        assert resend.status_code == 202
+
+        # Unknown email reset request also returns 202 (non-enumerating)
+        unknown_reset = client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": "nobody@dalil.tn"},
+        )
+        assert unknown_reset.status_code == 202
+        assert len(sent_emails) == 1
+
+        # Real email triggers single-use reset token
+        real_reset = client.post(
+            "/api/v1/auth/password-reset/request",
+            json={"email": "verify-me@dalil.tn"},
+        )
+        assert real_reset.status_code == 202
+        assert len(sent_emails) == 2
+        assert sent_emails[1]["action_type"] == "password_reset"
+        reset_token = sent_emails[1]["token"]
+
+        # Confirm reset updates password and rotates token_version
+        done_reset = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={"token": reset_token, "new_password": "NewPass1122"},
+        )
+        assert done_reset.status_code == 200
+
+        # Replay of same reset token must be rejected
+        replay = client.post(
+            "/api/v1/auth/password-reset/confirm",
+            json={"token": reset_token, "new_password": "OtherPass1122"},
+        )
+        assert replay.status_code == 401
+
+        # Old password fails; new password logs in
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"email": "verify-me@dalil.tn", "password": "TestPass1122"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/api/v1/auth/login",
+                json={"email": "verify-me@dalil.tn", "password": "NewPass1122"},
+            ).status_code
+            == 200
+        )
+    finally:
+        set_test_mail_sink(None)
+
+
+def test_cookie_refresh_csrf_origin_and_paginated_admin_users(
+    client: TestClient, db_session: Session
+) -> None:
+    """Cookie-based refresh enforces allowed Origin, and admin users list supports pagination."""
+    assert _register(client, "user-page-1@dalil.tn", "PagePass1122").status_code == 201
+    assert _register(client, "user-page-2@dalil.tn", "PagePass1122").status_code == 201
+
+    bad_origin = client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "https://evil-attacker.example"},
+    )
+    assert bad_origin.status_code == 403
+    assert bad_origin.json()["error"]["code"] == "csrf_origin_mismatch"
+
+    good_origin = client.post(
+        "/api/v1/auth/refresh",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert good_origin.status_code == 200
+
+    ensure_admin_from_env(
+        db_session,
+        Settings(
+            DATABASE_URL="sqlite:///:memory:",
+            ADMIN_EMAIL="pageradmin@dalil.tn",
+            ADMIN_PASSWORD="AdminSuperSecurePassword2027",
+        ),
+    )
+    admin_tok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pageradmin@dalil.tn", "password": "AdminSuperSecurePassword2027"},
+    ).json()["access_token"]
+
+    page2 = client.get(
+        "/api/v1/admin/users?page=2&page_size=1",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+    )
+    assert page2.status_code == 200
+    payload = page2.json()
+    assert len(payload["items"]) == 1
+    assert payload["total"] >= 3
+    assert payload["page"] == 2
+    assert payload["page_size"] == 1
+    assert payload["total_pages"] >= 3
+    assert "prev" in payload["_links"]
+
+
+def test_sliding_window_rate_limiter_uses_redis_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """SlidingWindowRateLimiter enforces sliding window counts via Redis pipeline when active."""
+    from app.core.errors import AppError
+    from app.core.rate_limit import SlidingWindowRateLimiter
+
+    class FakePipe:
+        def __init__(self, store: dict[str, dict[str, int]]) -> None:
+            self._store = store
+            self._key = ""
+            self._cutoff = 0
+            self._member = ""
+            self._score = 0
+
+        def zremrangebyscore(self, key: str, _min: int, cutoff: int) -> None:
+            self._key = key
+            self._cutoff = cutoff
+
+        def zcard(self, key: str) -> None:
+            self._key = key
+
+        def zadd(self, key: str, mapping: dict[str, int]) -> None:
+            self._key = key
+            self._member, self._score = next(iter(mapping.items()))
+
+        def expire(self, _key: str, _ttl: int) -> None:
+            pass
+
+        def execute(self) -> list[int]:
+            bucket = self._store.setdefault(self._key, {})
+            stale = [m for m, s in bucket.items() if s <= self._cutoff]
+            for m in stale:
+                del bucket[m]
+            count_before = len(bucket)
+            bucket[self._member] = self._score
+            return [len(stale), count_before, 1, 1]
+
+    class FakeRedis:
+        def __init__(self) -> None:
+            self.store: dict[str, dict[str, int]] = {}
+
+        def pipeline(self, transaction: bool = True) -> FakePipe:
+            return FakePipe(self.store)
+
+        def zrem(self, key: str, member: str) -> None:
+            self.store.get(key, {}).pop(member, None)
+
+    limiter = SlidingWindowRateLimiter()
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(limiter, "_get_redis", lambda: fake_redis)
+
+    assert limiter.check("login", "10.20.30.40", max_requests=2, window_seconds=60) == 1
+    assert limiter.check("login", "10.20.30.40", max_requests=2, window_seconds=60) == 0
+    with pytest.raises(AppError) as exc_info:
+        limiter.check("login", "10.20.30.40", max_requests=2, window_seconds=60)
+    assert exc_info.value.status_code == 429
+    assert exc_info.value.code == "rate_limit_exceeded"

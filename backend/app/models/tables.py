@@ -61,6 +61,9 @@ class User(Base):
     oauth_sub: Mapped[str | None] = mapped_column(String(255), nullable=True)
     preferred_lang: Mapped[str] = mapped_column(String(5), nullable=False, default="en")
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    email_verified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 

@@ -114,7 +114,7 @@ npm run build
 .
 ├── .github/workflows/ci.yml    # GitHub Actions CI: pytest, pip-audit, npm audit/test/build, Gitleaks, Compose check
 ├── backend/
-│   ├── alembic/                # Database migrations (0001 through 0006)
+│   ├── alembic/                # Database migrations (0001 through 0007)
 │   ├── app/
 │   │   ├── api/v1/             # REST endpoints (/api/v1/*)
 │   │   ├── core/               # Settings, Argon2id/JWT security, SSRF/DNS-rebinding guard, rate limits
@@ -124,7 +124,7 @@ npm run build
 │   │   ├── main.py             # FastAPI app, CORS, CSP/security headers, JSON errors, /mcp mount
 │   │   └── mcp_server.py       # Read-only MCP server (HTTP Streamable + stdio)
 │   ├── scripts/mcp_demo.py     # Runnable MCP AI agent demo script
-│   ├── tests/                  # Pytest suite (61 tests)
+│   ├── tests/                  # Pytest suite (65 tests)
 │   ├── Dockerfile
 │   └── requirements.txt        # Pinned Python dependencies
 ├── docs/

@@ -76,6 +76,15 @@ class Settings(BaseSettings):
         "http://localhost:5173/auth/callback/github"
     )
     MCP_ALLOWED_HOSTS: str = ""
+    REDIS_URL: str = ""
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = "no-reply@dalil.tn"
+    SMTP_USE_TLS: bool = True
+    EMAIL_OUTBOX_PATH: str = "logs/email_outbox.jsonl"
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

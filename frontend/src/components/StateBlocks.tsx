@@ -150,3 +150,25 @@ export function EmptyCatalogState({
     </div>
   );
 }
+
+export function NotFoundState() {
+  const { t } = useTranslation();
+  return (
+    <section
+      aria-labelledby="not-found-heading"
+      className="mx-auto max-w-xl rounded-3xl border border-hairline bg-surface px-6 py-14 text-center shadow-sm"
+    >
+      <p className="font-mono text-3xl font-bold text-cobalt">404</p>
+      <h1 id="not-found-heading" className="mt-2 text-2xl font-bold text-ink">
+        {t("errors.notFoundTitle")}
+      </h1>
+      <p className="mt-2 text-sm text-stone">{t("errors.notFoundBody")}</p>
+      <Link
+        to="/"
+        className="mt-6 inline-flex min-h-[42px] items-center rounded-xl bg-cobalt px-5 py-2.5 text-sm font-semibold text-white hover:bg-cobalt-hover"
+      >
+        {t("detail.backToCatalog")}
+      </Link>
+    </section>
+  );
+}

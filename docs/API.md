@@ -40,10 +40,14 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 ### Authentication (RFC 6749 & RFC 9700 Compliant)
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Public (Rate-limited) | Register with email & password (Argon2/bcrypt hash) | `201`, `400`, `409`, `429` |
-| `POST` | `/api/v1/auth/login` | Public (Rate-limited) | Verify credentials; returns short-lived JWT access token + refresh cookie/token | `200`, `401`, `429` |
-| `POST` | `/api/v1/auth/refresh` | Refresh Token | Rotate refresh token and issue new access token | `200`, `401` |
-| `POST` | `/api/v1/auth/logout` | Authenticated | Invalidate active refresh token/session | `204`, `401` |
+| `POST` | `/api/v1/auth/register` | Public (Rate-limited) | Register with email & password (Argon2id hash) and dispatch email verification link | `201`, `400`, `409`, `429` |
+| `POST` | `/api/v1/auth/login` | Public (Rate-limited) | Verify credentials; returns short-lived JWT access token + `HttpOnly` refresh cookie/token | `200`, `401`, `429` |
+| `POST` | `/api/v1/auth/refresh` | Refresh Token / Cookie | Rotate refresh token and issue new access token (enforces CSRF `Origin`/`Referer` check on cookie-only calls) | `200`, `401`, `403` |
+| `POST` | `/api/v1/auth/logout` | Authenticated | Invalidate active refresh token/session and clear refresh cookie | `204`, `401` |
+| `POST` | `/api/v1/auth/verify-email/request` | Authenticated (Rate-limited) | Re-dispatch signed 24h email verification token (`email_verify`) | `202`, `401`, `429` |
+| `POST` | `/api/v1/auth/verify-email/confirm` | Public (Rate-limited) | Verify email verification token (`ver == token_version`) and set `email_verified=true` | `200`, `401`, `429` |
+| `POST` | `/api/v1/auth/password-reset/request` | Public (Rate-limited) | Always returns `202` (non-enumerating); emails single-use 15m reset link if local account exists | `202`, `422`, `429` |
+| `POST` | `/api/v1/auth/password-reset/confirm` | Public (Rate-limited) | Validate single-use reset token, update password, and rotate `token_version` | `200`, `401`, `422`, `429` |
 | `GET` | `/api/v1/auth/me` | Authenticated | Current user profile & `preferred_lang` | `200`, `401` |
 | `PATCH` | `/api/v1/auth/me` | Authenticated | Update profile or `preferred_lang` (`en|fr|ar|es|it`) | `200`, `400`, `401` |
 | `POST` | `/api/v1/auth/change-password` | Authenticated | Change local password & rotate active refresh sessions | `200`, `400`, `401`, `422` |
@@ -54,7 +58,7 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 ### Admin User Management (`admin`)
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/admin/users` | `admin` only | List registered accounts (without password hashes) | `200`, `401`, `403` |
+| `GET` | `/api/v1/admin/users` | `admin` only | List paginated registered accounts (`page`, `page_size`, `total`, `total_pages`, `_links`, without password hashes) | `200`, `401`, `403` |
 | `PATCH` | `/api/v1/admin/users/{user_id}/role` | `admin` only | Update a user's role (`visitor`, `provider`, `admin`) | `200`, `400`, `401`, `403`, `404` |
 | `PATCH` | `/api/v1/admin/users/{user_id}/status` | `admin` only | Suspend or reactivate a non-self account (`is_active`), revoking active refresh tokens on suspension | `200`, `400`, `401`, `403`, `404` |
 
