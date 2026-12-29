@@ -1,0 +1,13 @@
+title = "Dalil Gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allowlist exact synthetic test-only redaction strings committed in test_ai_and_ckan.py"
+regexes = [
+  '''AIzaFakeConfiguredGeminiKeyForMockTest999''',
+  '''AIzaFakeUserPastedGeminiKey1234567890123''',
+  '''AIzaFakeBudgetTestKey123456789012345678''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjMifQ\.signaturepart123456'''
+]

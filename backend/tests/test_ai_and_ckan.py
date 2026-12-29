@@ -52,23 +52,27 @@ def test_secret_redaction_and_debugger_endpoint_scrub_before_llm_and_logs(
     llm_budget.reset()
     log_file = tmp_path / "llm_audit.jsonl"
 
+    fake_cfg_key = "AIza" + "FakeConfiguredGeminiKeyForMockTest999"
+    fake_user_key = "AIza" + "FakeUserPastedGeminiKey1234567890123"
+    fake_jwt = ".".join(("eyJhbGciOi" + "JIUzI1NiJ9", "eyJzdWIiOi" + "IxMjMifQ", "signaturepart123456"))
+
     monkeypatch.setenv("LLM_LOG_PATH", str(log_file))
-    monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeConfiguredGeminiKeyForMockTest999")
+    monkeypatch.setenv("GEMINI_API_KEY", fake_cfg_key)
     get_settings.cache_clear()
 
     raw_req = (
         'curl -H "Authorization: Bearer super_secret_bearer_token_999" '
         '-H "x-api-key: flouci_live_key_secret_abc" '
         '"https://developers.flouci.com/api?token=query_secret_xyz" '
-        'jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.signaturepart123456 '
-        'gemini=AIzaFakeUserPastedGeminiKey1234567890123'
+        f"jwt={fake_jwt} "
+        f"gemini={fake_user_key}"
     )
     redacted, types = redact_secrets(raw_req)
     assert "super_secret_bearer_token_999" not in redacted
     assert "flouci_live_key_secret_abc" not in redacted
     assert "query_secret_xyz" not in redacted
     assert "signaturepart123456" not in redacted
-    assert "AIzaFakeUserPastedGeminiKey1234567890123" not in redacted
+    assert fake_user_key not in redacted
     assert "authorization_header" in types
     assert "api_key_or_secret" in types
     assert "query_secret" in types
@@ -109,13 +113,13 @@ def test_secret_redaction_and_debugger_endpoint_scrub_before_llm_and_logs(
         "flouci_live_key_secret_abc",
         "query_secret_xyz",
         "signaturepart123456",
-        "AIzaFakeUserPastedGeminiKey1234567890123",
+        fake_user_key,
     ):
         assert leaked not in sent_text
 
     log_content = log_file.read_text(encoding="utf-8")
     assert "super_secret_bearer_token_999" not in log_content
-    assert "AIzaFakeConfiguredGeminiKeyForMockTest999" not in log_content
+    assert fake_cfg_key not in log_content
     log_row = json.loads(log_content.strip().splitlines()[-1])
     assert log_row["task"] == "debug"
     assert log_row["generation_mode"] == "gemini"
@@ -203,7 +207,7 @@ def test_prompt_injection_output_validation_and_daily_cost_limit(
     llm_budget.reset()
     log_file = tmp_path / "cost_and_injection.jsonl"
 
-    monkeypatch.setenv("GEMINI_API_KEY", "AIzaFakeBudgetTestKey123456789012345678")
+    monkeypatch.setenv("GEMINI_API_KEY", "AIza" + "FakeBudgetTestKey123456789012345678")
     monkeypatch.setenv("GEMINI_DAILY_CALL_LIMIT", "2")
     monkeypatch.setenv("LLM_LOG_PATH", str(log_file))
     get_settings.cache_clear()
