@@ -245,10 +245,12 @@ def list_apis(
     category: str | None = Query(default=None, max_length=80),
     platform: str | None = Query(default=None, max_length=40),
     environment: str | None = Query(default=None, max_length=20),
+    definition_format: str | None = Query(default=None, max_length=30),
     tag: str | None = Query(default=None, max_length=100),
     tags: str | None = Query(default=None, max_length=200),
     auth_method: str | None = Query(default=None, max_length=20),
     is_official: bool | None = Query(default=None),
+    verified_only: bool = Query(default=False),
     mine: bool = Query(default=False),
     status_filter: str | None = Query(default=None, alias="status"),
     sort: str = Query(default="newest", pattern="^(name|newest|rating|reliability)$"),
@@ -301,10 +303,14 @@ def list_apis(
         stmt = stmt.where(ApiEntry.platform == platform.strip())
     if environment:
         stmt = stmt.where(ApiEntry.environment == environment.strip())
+    if definition_format:
+        stmt = stmt.where(ApiEntry.definition_format == definition_format.strip())
     if auth_method:
         stmt = stmt.where(ApiEntry.auth_method == auth_method.strip())
     if is_official is not None:
         stmt = stmt.where(ApiEntry.is_official == is_official)
+    if verified_only:
+        stmt = stmt.where(ApiEntry.is_verified_source.is_(True))
 
     requested_tags: list[str] = []
     for raw_tag_group in (tag, tags):
@@ -368,9 +374,11 @@ def list_apis(
         "category": category,
         "platform": platform,
         "environment": environment,
+        "definition_format": definition_format,
         "tags": ",".join(requested_tags) if requested_tags else None,
         "auth_method": auth_method,
         "is_official": is_official,
+        "verified_only": "true" if verified_only else None,
         "sort": sort,
         "page_size": page_size,
     }
@@ -652,6 +660,14 @@ def list_api_ratings(
     offset = (page - 1) * page_size
     page_items = all_ratings[offset : offset + page_size]
 
+    my_rating = (
+        db.scalar(
+            select(Rating).where(Rating.api_id == api.id, Rating.user_id == current_user.id)
+        )
+        if current_user is not None
+        else None
+    )
+
     prefix = get_settings().API_V1_PREFIX
     base_path = f"{prefix}/apis/{slug}/ratings"
     return JSONResponse(
@@ -661,6 +677,7 @@ def list_api_ratings(
             "total": total,
             "rating_count": total,
             "avg_rating": api.avg_rating if total > 0 else None,
+            "my_rating": _serialize_rating(my_rating, slug) if my_rating is not None else None,
             "page": page,
             "page_size": page_size,
             "total_pages": total_pages,
@@ -728,6 +745,72 @@ def create_api_rating(
     return JSONResponse(
         status_code=status.HTTP_201_CREATED, content=_serialize_rating(rating, slug)
     )
+
+
+@router.patch(
+    "/apis/{slug}/ratings/me",
+    summary="Update the signed-in user's own rating for an API",
+)
+def update_my_api_rating(
+    slug: str,
+    payload: RatingCreateRequest,
+    current_user: User = Depends(require_roles("provider", "admin")),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Update the authenticated user's rating score/comment and recalculate avg_rating."""
+    api = _require_api_by_slug(slug, db)
+    rating = db.scalar(
+        select(Rating).where(Rating.api_id == api.id, Rating.user_id == current_user.id)
+    )
+    if rating is None:
+        raise AppError(
+            status_code=404,
+            code="rating_not_found",
+            message="You have not rated this API yet.",
+        )
+
+    rating.score = payload.score
+    rating.comment = payload.comment
+    db.flush()
+
+    avg_score = db.scalar(select(func.avg(Rating.score)).where(Rating.api_id == api.id))
+    api.avg_rating = round(float(avg_score), 2) if avg_score is not None else None
+    db.commit()
+    db.refresh(rating)
+    return JSONResponse(
+        status_code=status.HTTP_200_OK, content=_serialize_rating(rating, slug)
+    )
+
+
+@router.delete(
+    "/apis/{slug}/ratings/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete the signed-in user's own rating for an API",
+)
+def delete_my_api_rating(
+    slug: str,
+    current_user: User = Depends(require_roles("provider", "admin")),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Remove the user's rating and recalculate avg_rating (nullable when count reaches 0)."""
+    api = _require_api_by_slug(slug, db)
+    rating = db.scalar(
+        select(Rating).where(Rating.api_id == api.id, Rating.user_id == current_user.id)
+    )
+    if rating is None:
+        raise AppError(
+            status_code=404,
+            code="rating_not_found",
+            message="You have not rated this API yet.",
+        )
+
+    db.delete(rating)
+    db.flush()
+
+    avg_score = db.scalar(select(func.avg(Rating.score)).where(Rating.api_id == api.id))
+    api.avg_rating = round(float(avg_score), 2) if avg_score is not None else None
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/apis/{slug}/checks", summary="Get Proof check history and GitHub activity signal")

@@ -20,14 +20,17 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db
-from app.models.tables import User
+from app.models.tables import ApiEntry, Rating, Recipe, SearchRequest, User
 from app.schemas.auth import (
+    ChangePasswordRequest,
+    DeleteAccountRequest,
     LoginRequest,
     ProfileUpdateRequest,
     RefreshRequest,
     RegisterRequest,
     UserPublic,
 )
+from sqlalchemy import func
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 _NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
@@ -198,3 +201,85 @@ def update_me(
     db.commit()
     db.refresh(current_user)
     return JSONResponse(status_code=status.HTTP_200_OK, content=_serialize_user(current_user))
+
+
+@router.post(
+    "/change-password",
+    summary="Change password for a local email/password account and rotate tokens",
+)
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Verify current password, store new Argon2id hash, and rotate token_version."""
+    if current_user.oauth_provider != "local" or not current_user.password_hash:
+        raise AppError(
+            status_code=400,
+            code="oauth_account_password_unsupported",
+            message="Password changes apply only to local email/password accounts.",
+        )
+
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise AppError(
+            status_code=401,
+            code="invalid_credentials",
+            message="Current password is incorrect.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    current_user.token_version += 1
+    db.commit()
+    db.refresh(current_user)
+    return _build_token_json(current_user, status_code=status.HTTP_200_OK)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete the authenticated user's account and personal submissions",
+)
+def delete_me(
+    payload: DeleteAccountRequest | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Remove the signed-in account (verifying password for local accounts) and recalculate ratings."""
+    if current_user.oauth_provider == "local" and current_user.password_hash:
+        supplied = payload.password if payload is not None else None
+        if not supplied or not verify_password(supplied, current_user.password_hash):
+            raise AppError(
+                status_code=401,
+                code="invalid_credentials",
+                message="Please provide your current password to confirm account deletion.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    affected_api_ids = [
+        row[0]
+        for row in db.execute(
+            select(Rating.api_id).where(Rating.user_id == current_user.id)
+        ).all()
+    ]
+    db.query(Recipe).filter(Recipe.user_id == current_user.id).update(
+        {Recipe.user_id: None}, synchronize_session=False
+    )
+    db.query(SearchRequest).filter(SearchRequest.user_id == current_user.id).update(
+        {SearchRequest.user_id: None}, synchronize_session=False
+    )
+    for owned_api in db.scalars(select(ApiEntry).where(ApiEntry.owner_id == current_user.id)).all():
+        db.delete(owned_api)
+    for user_rating in db.scalars(select(Rating).where(Rating.user_id == current_user.id)).all():
+        db.delete(user_rating)
+    db.flush()
+
+    for api_id in affected_api_ids:
+        target_api = db.get(ApiEntry, api_id)
+        if target_api is not None:
+            avg_score = db.scalar(select(func.avg(Rating.score)).where(Rating.api_id == api_id))
+            target_api.avg_rating = round(float(avg_score), 2) if avg_score is not None else None
+
+    db.delete(current_user)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)

@@ -1205,4 +1205,160 @@ describe("Dalil Frontend (Step 7)", () => {
     await user.selectOptions(screen.getByLabelText("Language"), "fr");
     expect(await screen.findByText("Sécurité de transport HTTPS")).toBeInTheDocument();
   });
+
+  it("supports catalog format/auth/verified filters, rating update/delete, and account password change", async () => {
+    const user = userEvent.setup();
+    const reviewerUser: User = {
+      id: "user-reviewer-1",
+      email: "reviewer@dalil.tn",
+      full_name: "Reviewer",
+      role: "provider",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    window.localStorage.setItem("dalil_access_token", "rev-tok");
+    window.localStorage.setItem("dalil_user", JSON.stringify(reviewerUser));
+
+    let currentScore = 3;
+    let currentComment: string | null = "Initial note";
+    let hasRating = true;
+    const requestedUrls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url === "/api/v1/auth/me") return mockJsonResponse(reviewerUser);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url === "/api/v1/auth/change-password" && init?.method === "POST") {
+          return mockJsonResponse({
+            access_token: "rev-tok-2",
+            refresh_token: "rev-ref-2",
+            token_type: "bearer",
+            expires_in: 900,
+            user: reviewerUser,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/apis/tunisia-open-data-ckan") {
+          return mockJsonResponse({
+            ...LIVE_API,
+            avg_rating: hasRating ? currentScore : null,
+            rating_count: hasRating ? 1 : 0,
+          });
+        }
+        if (url.startsWith("/api/v1/apis/tunisia-open-data-ckan/checks")) {
+          return mockJsonResponse({
+            items: [CHECK_SAMPLE],
+            total: 1,
+            check_count: 1,
+            latest_result_kind: "live_api_responded",
+            time_window: LIVE_API.time_window,
+            uptime_pct: 100.0,
+            avg_latency_ms: 420,
+            github_repo: null,
+            github_activity: {},
+            page: 1,
+            page_size: 12,
+            total_pages: 1,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/apis/tunisia-open-data-ckan/ratings/me") {
+          if (init?.method === "PATCH") {
+            currentScore = 5;
+            currentComment = "Updated review";
+            return mockJsonResponse({
+              id: "rat-me",
+              api_id: LIVE_API.id,
+              user_id: reviewerUser.id,
+              score: currentScore,
+              comment: currentComment,
+              created_at: "2026-12-27T12:10:00+00:00",
+            });
+          }
+          if (init?.method === "DELETE") {
+            hasRating = false;
+            return new Response(null, { status: 204 });
+          }
+        }
+        if (url.startsWith("/api/v1/apis/tunisia-open-data-ckan/ratings")) {
+          return mockJsonResponse({
+            items: hasRating
+              ? [
+                  {
+                    id: "rat-me",
+                    api_id: LIVE_API.id,
+                    user_id: reviewerUser.id,
+                    score: currentScore,
+                    comment: currentComment,
+                    created_at: "2026-12-27T12:10:00+00:00",
+                  },
+                ]
+              : [],
+            total: hasRating ? 1 : 0,
+            rating_count: hasRating ? 1 : 0,
+            avg_rating: hasRating ? currentScore : null,
+            my_rating: hasRating
+              ? {
+                  id: "rat-me",
+                  api_id: LIVE_API.id,
+                  user_id: reviewerUser.id,
+                  score: currentScore,
+                  comment: currentComment,
+                  created_at: "2026-12-27T12:10:00+00:00",
+                }
+              : null,
+            page: 1,
+            page_size: 12,
+            total_pages: 1,
+            _links: {},
+          });
+        }
+        return mockJsonResponse({
+          items: [LIVE_API],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    // 1. Catalog Format + Auth + Verified Only filters drive query params
+    renderApp("/");
+    await user.selectOptions(await screen.findByLabelText("Format"), "openapi");
+    await user.click(screen.getByLabelText("Verified sources only"));
+    expect(
+      requestedUrls.some(
+        (u) => u.includes("definition_format=openapi") && u.includes("verified_only=true")
+      )
+    ).toBe(true);
+
+    // 2. Detail page supports updating and deleting user's own rating
+    await user.click(screen.getByRole("link", { name: /Inspect Proof & Use API/i }));
+    expect(
+      await screen.findByRole("heading", { name: "Your rating (update or remove)" })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Update rating" }));
+    expect(await screen.findByText("Your rating has been updated.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Delete rating" }));
+    await user.click(screen.getByRole("button", { name: "Confirm removal" }));
+    expect(await screen.findByText("Your rating has been removed.")).toBeInTheDocument();
+
+    // 3. My Submissions supports Account Security password change
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    await user.click(within(nav).getByRole("link", { name: "My Submissions" }));
+    await user.type(await screen.findByLabelText("Current password"), "InitialPass123");
+    await user.type(screen.getByLabelText("New password"), "UpdatedPass456");
+    await user.click(screen.getByRole("button", { name: "Change password" }));
+    expect(
+      await screen.findByText("Password updated and active sessions rotated.")
+    ).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,6 @@
-import { ExternalLink, FolderKanban, Pencil, PlusCircle, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { ExternalLink, FolderKanban, KeyRound, Pencil, PlusCircle, ShieldAlert, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
 import { translateCategory, translateFormat, translateStatus, useTranslation } from "../i18n";
@@ -8,8 +8,9 @@ import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus } from "../types/api";
 
 export function MySubmissionsPage() {
-  const { user } = useAuth();
+  const { user, changePassword, deleteAccount } = useAuth();
   const { t } = useTranslation();
+  const navigate = useNavigate();
 
   const [statusFilter, setStatusFilter] = useState<ApiStatus | "all">("all");
   const [items, setItems] = useState<ApiEntry[]>([]);
@@ -18,6 +19,17 @@ export function MySubmissionsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
   const [busySlug, setBusySlug] = useState<string | null>(null);
+
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletePw, setDeletePw] = useState("");
+  const [deletingAcct, setDeletingAcct] = useState(false);
+  const [deleteAcctError, setDeleteAcctError] = useState<string | null>(null);
 
   const loadMine = useCallback(async () => {
     if (!user) {
@@ -276,6 +288,192 @@ export function MySubmissionsPage() {
           })}
         </div>
       )}
+
+      {/* Account Security: Password Change & Account Deletion */}
+      <section
+        aria-labelledby="account-security-heading"
+        className="rounded-2xl border border-hairline bg-surface p-6 space-y-5"
+      >
+        <div className="flex items-start gap-2.5">
+          <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-cobalt" aria-hidden="true" />
+          <div>
+            <h2 id="account-security-heading" className="text-lg font-bold text-ink">
+              {t("submissions.securityTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-stone">{t("submissions.securitySubtitle")}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="rounded-xl border border-hairline bg-canvas p-4 space-y-3">
+            {user.oauth_provider === "local" ? (
+              <form
+                onSubmit={async (e: FormEvent) => {
+                  e.preventDefault();
+                  setPwSaving(true);
+                  setPwError(null);
+                  setPwSuccess(null);
+                  try {
+                    await changePassword(currentPw, newPw);
+                    setCurrentPw("");
+                    setNewPw("");
+                    setPwSuccess(t("submissions.passwordChangedNotice"));
+                  } catch (err) {
+                    setPwError(
+                      err instanceof ApiRequestError
+                        ? err.message
+                        : t("errors.unexpected")
+                    );
+                  } finally {
+                    setPwSaving(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                {pwError && <ErrorBanner message={pwError} />}
+                {pwSuccess && <SuccessBanner message={pwSuccess} />}
+                <div>
+                  <label
+                    htmlFor="account-current-password"
+                    className="block text-xs font-semibold text-ink"
+                  >
+                    {t("submissions.currentPasswordLabel")}
+                  </label>
+                  <input
+                    id="account-current-password"
+                    type="password"
+                    required
+                    value={currentPw}
+                    onChange={(e) => setCurrentPw(e.target.value)}
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-hairline bg-surface px-3 text-sm text-ink"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="account-new-password"
+                    className="block text-xs font-semibold text-ink"
+                  >
+                    {t("submissions.newPasswordLabel")}
+                  </label>
+                  <input
+                    id="account-new-password"
+                    type="password"
+                    required
+                    minLength={10}
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-hairline bg-surface px-3 text-sm text-ink"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={pwSaving}
+                  className="min-h-[38px] rounded-xl bg-cobalt px-4 py-1.5 text-xs font-semibold text-white hover:bg-cobalt-hover disabled:opacity-50"
+                >
+                  {pwSaving
+                    ? t("submissions.changingPassword")
+                    : t("submissions.changePasswordButton")}
+                </button>
+              </form>
+            ) : (
+              <p className="text-xs text-stone">
+                {t("submissions.oauthPasswordHint", {
+                  provider: user.oauth_provider,
+                })}
+              </p>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-terracotta/30 bg-terracotta-soft/40 p-4 space-y-3">
+            <div className="flex items-start gap-2">
+              <ShieldAlert
+                className="mt-0.5 h-4 w-4 shrink-0 text-terracotta"
+                aria-hidden="true"
+              />
+              <div>
+                <h3 className="text-sm font-bold text-terracotta">
+                  {t("submissions.deleteAccountTitle")}
+                </h3>
+                <p className="mt-1 text-xs text-stone">
+                  {t("submissions.deleteAccountWarning")}
+                </p>
+              </div>
+            </div>
+
+            {deleteAcctError && <ErrorBanner message={deleteAcctError} />}
+
+            {deleteConfirmOpen ? (
+              <form
+                onSubmit={async (e: FormEvent) => {
+                  e.preventDefault();
+                  setDeletingAcct(true);
+                  setDeleteAcctError(null);
+                  try {
+                    await deleteAccount(
+                      user.oauth_provider === "local" ? deletePw : undefined
+                    );
+                    navigate("/", { replace: true });
+                  } catch (err) {
+                    setDeleteAcctError(
+                      err instanceof ApiRequestError
+                        ? err.message
+                        : t("errors.unexpected")
+                    );
+                    setDeletingAcct(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                {user.oauth_provider === "local" && (
+                  <div>
+                    <label
+                      htmlFor="account-delete-password"
+                      className="block text-xs font-semibold text-ink"
+                    >
+                      {t("submissions.deleteAccountPasswordLabel")}
+                    </label>
+                    <input
+                      id="account-delete-password"
+                      type="password"
+                      required
+                      value={deletePw}
+                      onChange={(e) => setDeletePw(e.target.value)}
+                      className="mt-1 w-full min-h-[38px] rounded-lg border border-hairline bg-surface px-3 text-sm text-ink"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="submit"
+                    disabled={deletingAcct}
+                    className="min-h-[38px] rounded-xl bg-terracotta px-4 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {deletingAcct
+                      ? t("detail.deleting")
+                      : t("submissions.confirmDeleteAccountButton")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAcct}
+                    onClick={() => setDeleteConfirmOpen(false)}
+                    className="min-h-[38px] rounded-xl border border-hairline bg-surface px-3 py-1.5 text-xs font-semibold text-stone"
+                  >
+                    {t("submissions.cancelButton")}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="min-h-[38px] rounded-xl border border-terracotta/40 bg-white px-4 py-1.5 text-xs font-semibold text-terracotta hover:bg-terracotta hover:text-white"
+              >
+                {t("submissions.deleteAccountButton")}
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

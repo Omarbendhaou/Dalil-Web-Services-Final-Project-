@@ -7,10 +7,12 @@ import type {
   ApiStatus,
   ApiUpdatePayload,
   AskApiResponse,
+  AuthMethod,
   AuthTokensResponse,
   CheckListResponse,
   DataGovTnSearchResponse,
   DebugAnalysisResponse,
+  DefinitionFormat,
   FilterMetadata,
   GoalRecipeResponse,
   RatingEntry,
@@ -205,6 +207,10 @@ export interface ListApisParams {
   platform?: string;
   tag?: string;
   environment?: string;
+  definitionFormat?: DefinitionFormat | "";
+  authMethod?: AuthMethod | "";
+  isOfficial?: boolean;
+  verifiedOnly?: boolean;
   mine?: boolean;
   status?: ApiStatus | "all";
   sort?: SortOption;
@@ -222,6 +228,10 @@ export const dalilApi = {
     if (params.platform) query.set("platform", params.platform);
     if (params.tag) query.set("tag", params.tag);
     if (params.environment) query.set("environment", params.environment);
+    if (params.definitionFormat) query.set("definition_format", params.definitionFormat);
+    if (params.authMethod) query.set("auth_method", params.authMethod);
+    if (params.isOfficial !== undefined) query.set("is_official", String(params.isOfficial));
+    if (params.verifiedOnly) query.set("verified_only", "true");
     if (params.mine) query.set("mine", "true");
     if (params.status) query.set("status", params.status);
     if (params.sort) query.set("sort", params.sort);
@@ -253,6 +263,17 @@ export const dalilApi = {
     apiFetch<RatingEntry>(`/apis/${encodeURIComponent(slug)}/ratings`, {
       method: "POST",
       body: JSON.stringify({ score, comment: comment?.trim() || null }),
+    }),
+
+  updateMyRating: (slug: string, score: number, comment?: string) =>
+    apiFetch<RatingEntry>(`/apis/${encodeURIComponent(slug)}/ratings/me`, {
+      method: "PATCH",
+      body: JSON.stringify({ score, comment: comment?.trim() || null }),
+    }),
+
+  deleteMyRating: (slug: string) =>
+    apiFetch<void>(`/apis/${encodeURIComponent(slug)}/ratings/me`, {
+      method: "DELETE",
     }),
 
   publishApi: (payload: ApiCreatePayload) =>
@@ -320,6 +341,26 @@ export const dalilApi = {
       method: "PATCH",
       body: JSON.stringify({ preferred_lang: preferredLang }),
     }),
+
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const tokens = await apiFetch<AuthTokensResponse>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    storeAuthSession(tokens);
+    return tokens;
+  },
+
+  deleteMyAccount: async (password?: string) => {
+    await apiFetch<void>("/auth/me", {
+      method: "DELETE",
+      body: password ? JSON.stringify({ password }) : undefined,
+    });
+    clearAuthSession();
+  },
 
   startOAuth: (provider: "google" | "github", redirectUri: string) => {
     const qs = new URLSearchParams({ redirect_uri: redirectUri });

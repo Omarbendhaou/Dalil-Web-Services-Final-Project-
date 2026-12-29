@@ -26,6 +26,8 @@ interface AuthContextValue {
   ) => Promise<User>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  deleteAccount: (password?: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -91,9 +93,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      const res = await dalilApi.changePassword(currentPassword, newPassword);
+      setUser(res.user);
+    },
+    []
+  );
+
+  const deleteAccount = useCallback(async (password?: string) => {
+    await dalilApi.deleteMyAccount(password);
+    setUser(null);
+  }, []);
+
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, completeOAuth, logout, refreshUser }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        completeOAuth,
+        logout,
+        refreshUser,
+        changePassword,
+        deleteAccount,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -63,6 +63,8 @@ export function ApiCard({ api, layout }: ApiCardProps) {
                 <img
                   src={safeLogo}
                   alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
                   className="h-9 w-9 rounded-lg border border-hairline object-contain bg-white p-1"
                 />
               ) : (
@@ -132,6 +134,8 @@ export function ApiCard({ api, layout }: ApiCardProps) {
               <img
                 src={safeLogo}
                 alt=""
+                loading="lazy"
+                referrerPolicy="no-referrer"
                 className="h-10 w-10 shrink-0 rounded-lg border border-hairline object-contain bg-white p-1"
               />
             ) : (

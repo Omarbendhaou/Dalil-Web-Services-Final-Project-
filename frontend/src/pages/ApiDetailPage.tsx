@@ -30,6 +30,7 @@ import {
   useTranslation,
 } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
+import { localizeGithubProves, localizeProofTested } from "../lib/localizeDetails";
 import { formatUtcTimestamp, formatWindowDuration } from "../lib/proofFormat";
 import type {
   ApiEntry,
@@ -49,13 +50,15 @@ export function ApiDetailPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
 
   const [api, setApi] = useState<ApiEntry | null>(null);
   const [checks, setChecks] = useState<CheckEntry[]>([]);
   const [checkCount, setCheckCount] = useState(0);
   const [timeWindow, setTimeWindow] = useState<TimeWindow | null>(null);
   const [ratings, setRatings] = useState<RatingEntry[]>([]);
+  const [myRating, setMyRating] = useState<RatingEntry | null>(null);
+  const [confirmDeleteRating, setConfirmDeleteRating] = useState(false);
   const [meta, setMeta] = useState<FilterMetadata | null>(null);
 
   const [loading, setLoading] = useState(true);
@@ -123,6 +126,14 @@ export function ApiDetailPage() {
       setCheckCount(checksRes.check_count);
       setTimeWindow(checksRes.time_window);
       setRatings(ratingsRes.items);
+      const mine =
+        ratingsRes.my_rating ??
+        (user ? ratingsRes.items.find((r) => r.user_id === user.id) ?? null : null);
+      setMyRating(mine);
+      if (mine) {
+        setRatingScore(mine.score);
+        setRatingComment(mine.comment ?? "");
+      }
     } catch (err) {
       setError(
         err instanceof ApiRequestError ? err.message : t("errors.unexpected")
@@ -130,7 +141,7 @@ export function ApiDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, populateEditForm, t]);
+  }, [slug, populateEditForm, t, user]);
 
   useEffect(() => {
     void loadAll();
@@ -177,9 +188,36 @@ export function ApiDetailPage() {
     setRatingError(null);
     setRatingSuccess(null);
     try {
-      await dalilApi.createRating(api.slug, ratingScore, ratingComment);
+      if (myRating) {
+        await dalilApi.updateMyRating(api.slug, ratingScore, ratingComment);
+        setRatingSuccess(t("detail.ratingUpdated"));
+      } else {
+        await dalilApi.createRating(api.slug, ratingScore, ratingComment);
+        setRatingComment("");
+        setRatingSuccess(t("detail.rateSuccess"));
+      }
+      await loadAll();
+    } catch (err) {
+      setRatingError(
+        err instanceof ApiRequestError ? err.message : t("errors.unexpected")
+      );
+    } finally {
+      setRatingSubmitting(false);
+    }
+  };
+
+  const handleDeleteMyRating = async () => {
+    if (!api || !myRating) return;
+    setRatingSubmitting(true);
+    setRatingError(null);
+    setRatingSuccess(null);
+    try {
+      await dalilApi.deleteMyRating(api.slug);
+      setMyRating(null);
+      setRatingScore(5);
       setRatingComment("");
-      setRatingSuccess(t("detail.rateSuccess"));
+      setConfirmDeleteRating(false);
+      setRatingSuccess(t("detail.ratingDeleted"));
       await loadAll();
     } catch (err) {
       setRatingError(
@@ -829,7 +867,7 @@ export function ApiDetailPage() {
                           {chk.latency_ms !== null ? `${chk.latency_ms} ms` : "—"}
                         </td>
                         <td className="py-2.5 text-ink">
-                          <p>{chk.what_tested}</p>
+                          <p>{localizeProofTested(t, lang, chk)}</p>
                           {chk.error_message && (
                             <p className="mt-1 font-mono text-[11px] text-terracotta">
                               {chk.error_message}
@@ -865,7 +903,7 @@ export function ApiDetailPage() {
                 className="mt-4 space-y-3 rounded-xl border border-hairline bg-canvas p-4"
               >
                 <h3 className="text-sm font-bold text-ink">
-                  {t("detail.rateHeading")}
+                  {myRating ? t("detail.updateRatingHeading") : t("detail.rateHeading")}
                 </h3>
                 {ratingError && <ErrorBanner message={ratingError} />}
                 {ratingSuccess && <SuccessBanner message={ratingSuccess} />}
@@ -909,18 +947,54 @@ export function ApiDetailPage() {
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={ratingSubmitting}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-cobalt px-4 py-2 text-xs font-semibold text-white hover:bg-cobalt-hover disabled:opacity-50"
-                >
-                  <Star className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {ratingSubmitting
-                      ? t("detail.rateSubmitting")
-                      : t("detail.rateSubmit")}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="submit"
+                    disabled={ratingSubmitting}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-cobalt px-4 py-2 text-xs font-semibold text-white hover:bg-cobalt-hover disabled:opacity-50"
+                  >
+                    <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {ratingSubmitting
+                        ? t("detail.rateSubmitting")
+                        : myRating
+                          ? t("detail.updateRatingButton")
+                          : t("detail.rateSubmit")}
+                    </span>
+                  </button>
+
+                  {myRating && (
+                    confirmDeleteRating ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={ratingSubmitting}
+                          onClick={handleDeleteMyRating}
+                          className="min-h-[40px] rounded-xl bg-terracotta px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          {t("detail.confirmDeleteRatingButton")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={ratingSubmitting}
+                          onClick={() => setConfirmDeleteRating(false)}
+                          className="min-h-[40px] rounded-xl border border-hairline bg-surface px-3 py-2 text-xs font-semibold text-stone"
+                        >
+                          {t("submissions.cancelButton")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={ratingSubmitting}
+                        onClick={() => setConfirmDeleteRating(true)}
+                        className="min-h-[40px] rounded-xl border border-terracotta/40 bg-terracotta-soft px-4 py-2 text-xs font-semibold text-terracotta hover:bg-terracotta hover:text-white"
+                      >
+                        {t("detail.deleteRatingButton")}
+                      </button>
+                    )
+                  )}
+                </div>
               </form>
             ) : (
               <p className="mt-3 rounded-xl border border-hairline bg-canvas px-4 py-3 text-xs text-stone">
@@ -1046,7 +1120,7 @@ export function ApiDetailPage() {
                 </div>
               )}
               <p className="text-xs text-stone">
-                {ghActivity?.proves || t("proof.githubNote")}
+                {localizeGithubProves(t, lang, ghActivity)}
               </p>
             </div>
           )}

@@ -327,3 +327,65 @@ def test_null_bytes_rejected_in_url_and_json_body(client: TestClient) -> None:
     )
     assert bad_body.status_code == 422
     assert bad_body.json()["error"]["code"] == "invalid_null_byte"
+
+
+def test_change_password_rotates_tokens_and_delete_account_cleans_up(
+    client: TestClient,
+) -> None:
+    """Users can change password (rotating old refresh tokens) and delete their own account."""
+    reg = _register(client, "selfservice@dalil.tn", "InitialPass123").json()
+    access1 = reg["access_token"]
+    refresh1 = reg["refresh_token"]
+
+    # Wrong current password rejected
+    bad_pw = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Authorization": f"Bearer {access1}"},
+        json={"current_password": "WrongPassword99", "new_password": "UpdatedPass456"},
+    )
+    assert bad_pw.status_code == 401
+
+    # Valid password change rotates tokens and revokes refresh1
+    changed = client.post(
+        "/api/v1/auth/change-password",
+        headers={"Authorization": f"Bearer {access1}"},
+        json={"current_password": "InitialPass123", "new_password": "UpdatedPass456"},
+    )
+    assert changed.status_code == 200
+    access2 = changed.json()["access_token"]
+
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": refresh1}).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "selfservice@dalil.tn", "password": "UpdatedPass456"},
+        ).status_code
+        == 200
+    )
+
+    # Account deletion requires correct password for local user
+    assert (
+        client.request(
+            "DELETE",
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {access2}"},
+            json={"password": "WrongPassword99"},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.request(
+            "DELETE",
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {access2}"},
+            json={"password": "UpdatedPass456"},
+        ).status_code
+        == 204
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "selfservice@dalil.tn", "password": "UpdatedPass456"},
+        ).status_code
+        == 401
+    )

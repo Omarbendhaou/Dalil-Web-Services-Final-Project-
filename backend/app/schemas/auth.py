@@ -62,6 +62,24 @@ class ProfileUpdateRequest(BaseModel):
     preferred_lang: AllowedLang | None = None
 
 
+class ChangePasswordRequest(BaseModel):
+    """Payload to change a local account password."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password(cls, value: str) -> str:
+        return _validate_password_strength(value)
+
+
+class DeleteAccountRequest(BaseModel):
+    """Optional password confirmation when deleting a local account."""
+
+    password: str | None = Field(default=None, max_length=128)
+
+
 class RoleUpdateRequest(BaseModel):
     """Admin-only payload to change a user's role."""
 

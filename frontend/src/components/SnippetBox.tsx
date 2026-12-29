@@ -1,6 +1,7 @@
 import { Check, Copy, KeyRound, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { translateAuthMethod, useTranslation } from "../i18n";
+import { localizePassportText } from "../lib/localizeDetails";
 import { buildApiSnippets, type SnippetLang } from "../lib/snippets";
 import type { ApiEntry } from "../types/api";
 
@@ -11,7 +12,7 @@ const TABS: { id: SnippetLang; label: string }[] = [
 ];
 
 export function SnippetBox({ api }: { api: ApiEntry }) {
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SnippetLang>("curl");
   const [copiedLang, setCopiedLang] = useState<SnippetLang | null>(null);
 
@@ -130,7 +131,11 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
               {authHeader}
             </p>
           )}
-          {authNotes && <p className="mt-2 text-xs text-stone">{authNotes}</p>}
+          {authNotes && (
+            <p className="mt-2 text-xs text-stone">
+              {localizePassportText(t, lang, authNotes)}
+            </p>
+          )}
           {authSampleCurl && (
             <pre
               dir="ltr"
@@ -149,7 +154,7 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
           {warnings.length > 0 ? (
             <ul className="mt-2 list-disc space-y-1 ps-4 text-xs text-stone">
               {warnings.map((warning, idx) => (
-                <li key={idx}>{warning}</li>
+                <li key={idx}>{localizePassportText(t, lang, warning)}</li>
               ))}
             </ul>
           ) : (

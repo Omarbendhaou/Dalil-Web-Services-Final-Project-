@@ -8,6 +8,10 @@ import {
 import { useState } from "react";
 import { translateRestDoctorCheckLabel, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
+import {
+  localizeRestDoctorReason,
+  localizeRestDoctorSummary,
+} from "../lib/localizeDetails";
 import type { RestDoctorCheckItem, RestDoctorReport } from "../types/api";
 import { ErrorBanner } from "./StateBlocks";
 
@@ -34,7 +38,7 @@ export function RestDoctorCard({
   canRun,
   onUpdated,
 }: RestDoctorCardProps) {
-  const { t } = useTranslation();
+  const { lang, t } = useTranslation();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,12 +71,7 @@ export function RestDoctorCard({
           ? "border-saffron/30 bg-saffron-soft text-saffron"
           : "border-terracotta/30 bg-terracotta-soft text-terracotta";
 
-  const summaryText =
-    report.summary?.startsWith("Not scored: no official machine-readable OpenAPI")
-      ? t("restDoctor.notScoredNoSpec")
-      : report.summary?.startsWith("OpenAPI specification ready for static REST Doctor")
-        ? t("restDoctor.readyToRun")
-        : report.summary;
+  const summaryText = localizeRestDoctorSummary(t, lang, report);
 
   return (
     <section
@@ -138,7 +137,9 @@ export function RestDoctorCard({
                   <p className="font-bold text-ink">
                     {translateRestDoctorCheckLabel(t, chk.id, chk.label)}
                   </p>
-                  <p className="mt-0.5 text-stone">{chk.reason}</p>
+                  <p className="mt-0.5 text-stone">
+                    {localizeRestDoctorReason(t, lang, chk.reason)}
+                  </p>
                 </div>
               </div>
               <span className="shrink-0 font-mono font-semibold text-ink tabular-nums">
@@ -151,13 +152,7 @@ export function RestDoctorCard({
         reasons.length > 0 && (
           <ul className="list-disc space-y-1 ps-5 text-xs text-stone">
             {reasons.map((r, idx) => (
-              <li key={idx}>
-                {r.startsWith("Not scored: no official machine-readable OpenAPI")
-                  ? t("restDoctor.notScoredNoSpec")
-                  : r.startsWith("OpenAPI specification ready for static REST Doctor")
-                    ? t("restDoctor.readyToRun")
-                    : r}
-              </li>
+              <li key={idx}>{localizeRestDoctorReason(t, lang, r)}</li>
             ))}
           </ul>
         )

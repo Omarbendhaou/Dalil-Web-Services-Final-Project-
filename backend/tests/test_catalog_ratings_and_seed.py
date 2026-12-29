@@ -372,3 +372,66 @@ def test_my_submissions_filter_and_owner_delete(
         ).status_code
         == 404
     )
+
+
+def test_format_verified_filters_and_rating_update_delete(
+    client: TestClient, db_session: Session
+) -> None:
+    """GET /apis filters by definition_format/verified_only/auth_method, and users can edit/delete own rating."""
+    seed_tunisian_apis(db_session)
+
+    openapi_only = client.get("/api/v1/apis", params={"definition_format": "openapi", "page_size": 20})
+    assert openapi_only.status_code == 200
+    assert openapi_only.json()["total"] >= 3
+    assert all(item["definition_format"] == "openapi" for item in openapi_only.json()["items"])
+
+    verified_only = client.get("/api/v1/apis", params={"verified_only": "true", "page_size": 20})
+    assert verified_only.status_code == 200
+    assert all(item["is_verified_source"] is True for item in verified_only.json()["items"])
+
+    no_auth_official = client.get(
+        "/api/v1/apis",
+        params={"auth_method": "none", "is_official": "true", "page_size": 20},
+    )
+    assert no_auth_official.status_code == 200
+    assert all(
+        item["auth_method"] == "none" and item["is_official"] is True
+        for item in no_auth_official.json()["items"]
+    )
+
+    reviewer = _register_and_token(client, "reviewer-edit@dalil.tn")
+    created = client.post(
+        "/api/v1/apis/tunisia-open-data-ckan/ratings",
+        headers={"Authorization": f"Bearer {reviewer}"},
+        json={"score": 3, "comment": "Initial score"},
+    )
+    assert created.status_code == 201
+
+    updated = client.patch(
+        "/api/v1/apis/tunisia-open-data-ckan/ratings/me",
+        headers={"Authorization": f"Bearer {reviewer}"},
+        json={"score": 5, "comment": "Fast after retry"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["score"] == 5
+    assert updated.json()["comment"] == "Fast after retry"
+
+    listed = client.get(
+        "/api/v1/apis/tunisia-open-data-ckan/ratings",
+        headers={"Authorization": f"Bearer {reviewer}"},
+    )
+    assert listed.status_code == 200
+    assert listed.json()["avg_rating"] == 5.0
+    assert listed.json()["my_rating"]["score"] == 5
+
+    deleted = client.delete(
+        "/api/v1/apis/tunisia-open-data-ckan/ratings/me",
+        headers={"Authorization": f"Bearer {reviewer}"},
+    )
+    assert deleted.status_code == 204
+
+    after_delete = client.get("/api/v1/apis/tunisia-open-data-ckan/ratings")
+    assert after_delete.status_code == 200
+    assert after_delete.json()["rating_count"] == 0
+    assert after_delete.json()["avg_rating"] is None
+    assert after_delete.json()["my_rating"] is None

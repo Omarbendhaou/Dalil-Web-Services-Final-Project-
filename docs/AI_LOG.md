@@ -699,3 +699,25 @@ Fix all issues identified during the strict visitor/auditor evaluation (`fix all
 ### Tests & Verification
 - `backend/.venv/Scripts/python.exe -m pytest -v`: **57 passed in 50.36s** (0 failures, 0 skipped).
 - `npm test` (`frontend/`): **11 passed (11)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `20.21s`.
+
+---
+
+## Session 27 — 2026-12-29 — Second-Pass Hardest Visitor Audit Fixes (Filters, Rating Edit/Delete, Full Detail Localization & Account Security)
+
+### Request
+Fix all remaining issues from the second strict evaluation (`17.5 / 20`).
+
+### Actions Taken
+1. **Catalog Filters Surfaced (`apis.py`, `CatalogPage.tsx`, `apiClient.ts`):**
+   - Added `definition_format` and `verified_only` filters alongside `auth_method` and `is_official` on `GET /api/v1/apis`, wired `Format`, `Auth method`, `Source`, and `Verified sources only` controls in `CatalogPage.tsx` synced with URL `useSearchParams`.
+2. **Rating Edit & Delete (`apis.py`, `ApiDetailPage.tsx`, `apiClient.ts`, `types/api.ts`):**
+   - Added `PATCH` and `DELETE /api/v1/apis/{slug}/ratings/me`, returning `my_rating` on `GET /ratings` and recalculating `avg_rating` (`null` when 0 ratings remain), with edit and inline-confirmed delete controls in `ApiDetailPage.tsx`.
+3. **Full 5-Language Detail Explanations (`lib/localizeDetails.ts`, `i18n/*`, `RestDoctorCard.tsx`, `SnippetBox.tsx`, `ApiDetailPage.tsx`):**
+   - Added localized translations for REST Doctor summaries and check reasons, Proof `what_tested` sentences, GitHub maintenance notes, and standard Auth Passport `notes`/`warnings` across `en`, `fr`, `ar`, `es`, and `it`.
+4. **Account Self-Service & Image Privacy (`schemas/auth.py`, `api/v1/auth.py`, `AuthContext.tsx`, `MySubmissionsPage.tsx`, `ApiCard.tsx`, `docs/API.md`, `README.md`):**
+   - Added `POST /api/v1/auth/change-password` (Argon2id + refresh token rotation) and `DELETE /api/v1/auth/me` (password verification + cascading cleanup + rating recalculation) plus an `Account Security` section on `/my-submissions`.
+   - Added `loading="lazy"` and `referrerPolicy="no-referrer"` on third-party API logos in `ApiCard.tsx` and synced `docs/API.md` & `README.md`.
+
+### Tests & Verification
+- `backend/.venv/Scripts/python.exe -m pytest -v`: **59 passed in 54.24s** (0 failures, 0 skipped).
+- `npm test` (`frontend/`): **12 passed (12)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `21.34s`.

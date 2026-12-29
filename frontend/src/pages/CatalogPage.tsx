@@ -12,11 +12,19 @@ import { useAuth } from "../context/AuthContext";
 import {
   translateCategory,
   translateEnvironment,
+  translateFormat,
   translatePlatform,
+  translateAuthMethod,
   useTranslation,
 } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
-import type { ApiEntry, FilterMetadata, SortOption } from "../types/api";
+import type {
+  ApiEntry,
+  AuthMethod,
+  DefinitionFormat,
+  FilterMetadata,
+  SortOption,
+} from "../types/api";
 
 export function CatalogPage({
   onOpenAiPanel,
@@ -36,6 +44,10 @@ export function CatalogPage({
   const platform = searchParams.get("platform") ?? "";
   const tag = searchParams.get("tag") ?? "";
   const environment = searchParams.get("environment") ?? "";
+  const definitionFormat = (searchParams.get("format") ?? "") as DefinitionFormat | "";
+  const authMethod = (searchParams.get("auth") ?? "") as AuthMethod | "";
+  const originFilter = searchParams.get("origin") ?? "";
+  const verifiedOnly = searchParams.get("verified") === "true";
   const rawSort = searchParams.get("sort");
   const sort: SortOption =
     rawSort === "name" || rawSort === "rating" || rawSort === "reliability"
@@ -106,6 +118,15 @@ export function CatalogPage({
         platform: platform || undefined,
         tag: tag || undefined,
         environment: environment || undefined,
+        definitionFormat: definitionFormat || undefined,
+        authMethod: authMethod || undefined,
+        isOfficial:
+          originFilter === "official"
+            ? true
+            : originFilter === "third_party"
+              ? false
+              : undefined,
+        verifiedOnly: verifiedOnly || undefined,
         sort,
         page,
         pageSize: 12,
@@ -120,7 +141,20 @@ export function CatalogPage({
     } finally {
       setLoading(false);
     }
-  }, [q, category, platform, tag, environment, sort, page, t]);
+  }, [
+    q,
+    category,
+    platform,
+    tag,
+    environment,
+    definitionFormat,
+    authMethod,
+    originFilter,
+    verifiedOnly,
+    sort,
+    page,
+    t,
+  ]);
 
   const handleRequestMissingApi = async () => {
     const trimmed = q.trim();
@@ -158,7 +192,17 @@ export function CatalogPage({
     });
   };
 
-  const hasActiveFilters = Boolean(q || category || platform || tag || environment);
+  const hasActiveFilters = Boolean(
+    q ||
+      category ||
+      platform ||
+      tag ||
+      environment ||
+      definitionFormat ||
+      authMethod ||
+      originFilter ||
+      verifiedOnly
+  );
 
   return (
     <div className="space-y-8">
@@ -337,6 +381,75 @@ export function CatalogPage({
             </select>
           </div>
 
+          <div className="min-w-[150px] flex-1">
+            <label
+              htmlFor="filter-format"
+              className="block text-xs font-semibold text-stone"
+            >
+              {t("catalog.formatLabel")}
+            </label>
+            <select
+              id="filter-format"
+              value={definitionFormat}
+              onChange={(e) => {
+                updateQueryParams({ format: e.target.value, page: 1 });
+              }}
+              className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
+            >
+              <option value="">{t("catalog.allFormats")}</option>
+              {(meta?.definition_formats ?? []).map((fmt) => (
+                <option key={fmt} value={fmt}>
+                  {translateFormat(t, fmt)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-[150px] flex-1">
+            <label
+              htmlFor="filter-auth"
+              className="block text-xs font-semibold text-stone"
+            >
+              {t("catalog.authMethodLabel")}
+            </label>
+            <select
+              id="filter-auth"
+              value={authMethod}
+              onChange={(e) => {
+                updateQueryParams({ auth: e.target.value, page: 1 });
+              }}
+              className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
+            >
+              <option value="">{t("catalog.allAuthMethods")}</option>
+              {(meta?.auth_methods ?? []).map((method) => (
+                <option key={method} value={method}>
+                  {translateAuthMethod(t, method)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="min-w-[140px] flex-1">
+            <label
+              htmlFor="filter-origin"
+              className="block text-xs font-semibold text-stone"
+            >
+              {t("catalog.originLabel")}
+            </label>
+            <select
+              id="filter-origin"
+              value={originFilter}
+              onChange={(e) => {
+                updateQueryParams({ origin: e.target.value, page: 1 });
+              }}
+              className="mt-1 w-full min-h-[40px] rounded-lg border border-hairline bg-canvas px-3 py-1.5 text-sm text-ink"
+            >
+              <option value="">{t("catalog.allOrigins")}</option>
+              <option value="official">{t("catalog.officialBadge")}</option>
+              <option value="third_party">{t("catalog.thirdPartyBadge")}</option>
+            </select>
+          </div>
+
           <div className="min-w-[165px] flex-1">
             <label
               htmlFor="sort-apis"
@@ -395,10 +508,26 @@ export function CatalogPage({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-xs text-stone">
-          <p className="font-medium tabular-nums">
-            {t("catalog.showingResults", { shown: apis.length, total })}
-          </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3 text-xs text-stone">
+          <div className="flex flex-wrap items-center gap-4">
+            <p className="font-medium tabular-nums">
+              {t("catalog.showingResults", { shown: apis.length, total })}
+            </p>
+            <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={verifiedOnly}
+                onChange={(e) =>
+                  updateQueryParams({
+                    verified: e.target.checked ? "true" : null,
+                    page: 1,
+                  })
+                }
+                className="h-4 w-4 rounded border-hairline text-cobalt focus:ring-cobalt"
+              />
+              <span>{t("catalog.verifiedOnlyLabel")}</span>
+            </label>
+          </div>
 
           {hasActiveFilters && (
             <button

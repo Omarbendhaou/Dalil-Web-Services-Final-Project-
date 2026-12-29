@@ -196,6 +196,7 @@ export interface RatingListResponse {
   total: number;
   rating_count: number;
   avg_rating: number | null;
+  my_rating?: RatingEntry | null;
   page: number;
   page_size: number;
   total_pages: number;
