@@ -55,8 +55,9 @@ class OAuthStateStore:
     stops same-worker replays within the state TTL.
     """
 
-    def __init__(self, ttl_seconds: float = 600.0) -> None:
+    def __init__(self, ttl_seconds: float = 600.0, max_jtis: int = 50_000) -> None:
         self._ttl = ttl_seconds
+        self._max_jtis = max_jtis
         self._consumed_jtis: dict[str, float] = {}
         self._lock = Lock()
 
@@ -64,6 +65,9 @@ class OAuthStateStore:
         expired = [k for k, exp_ts in self._consumed_jtis.items() if exp_ts <= now_ts]
         for k in expired:
             del self._consumed_jtis[k]
+        while len(self._consumed_jtis) >= self._max_jtis:
+            oldest_key = next(iter(self._consumed_jtis))
+            del self._consumed_jtis[oldest_key]
 
     def create(
         self,

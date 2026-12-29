@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,6 +34,7 @@ from sqlalchemy import func
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 _NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+_REFRESH_COOKIE_NAME = "dalil_refresh_token"
 
 
 def _serialize_user(user: User) -> dict:
@@ -63,7 +64,17 @@ def _build_token_json(user: User, status_code: int = status.HTTP_200_OK) -> JSON
             "logout": f"{prefix}/auth/logout",
         },
     }
-    return JSONResponse(status_code=status_code, content=body, headers=_NO_STORE_HEADERS)
+    resp = JSONResponse(status_code=status_code, content=body, headers=_NO_STORE_HEADERS)
+    resp.set_cookie(
+        key=_REFRESH_COOKIE_NAME,
+        value=refresh_token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=True,
+        secure=(settings.APP_ENV.lower() == "production"),
+        samesite="lax",
+        path=f"{prefix}/auth",
+    )
+    return resp
 
 
 @router.post(
@@ -135,9 +146,25 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> JSONResponse:
     summary="Rotate refresh token and issue a fresh access token",
     dependencies=[Depends(rate_limit("auth_refresh"))],
 )
-def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> JSONResponse:
-    """Validate and rotate the user's refresh token using token_version."""
-    claims = decode_token(payload.refresh_token, expected_type="refresh")
+def refresh_tokens(
+    request: Request,
+    payload: RefreshRequest | None = None,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Validate and rotate the user's refresh token (body or HttpOnly cookie)."""
+    raw_token = (
+        payload.refresh_token
+        if payload is not None and payload.refresh_token
+        else request.cookies.get(_REFRESH_COOKIE_NAME)
+    )
+    if not raw_token:
+        raise AppError(
+            status_code=401,
+            code="invalid_token",
+            message="Refresh token is missing.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    claims = decode_token(raw_token, expected_type="refresh")
     try:
         user_id = uuid.UUID(str(claims["sub"]))
         token_ver = int(claims.get("ver", -1))
@@ -176,7 +203,9 @@ def logout(
     """Increment token_version so any existing refresh tokens are rejected."""
     current_user.token_version += 1
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
+    resp = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
+    resp.delete_cookie(key=_REFRESH_COOKIE_NAME, path=f"{get_settings().API_V1_PREFIX}/auth")
+    return resp
 
 
 @router.get("/me", summary="Get the authenticated user's profile")
@@ -282,4 +311,6 @@ def delete_me(
 
     db.delete(current_user)
     db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
+    resp = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
+    resp.delete_cookie(key=_REFRESH_COOKIE_NAME, path=f"{get_settings().API_V1_PREFIX}/auth")
+    return resp

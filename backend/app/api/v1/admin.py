@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.models.tables import User
-from app.schemas.auth import RoleUpdateRequest, UserPublic
+from app.schemas.auth import RoleUpdateRequest, UserPublic, UserStatusUpdateRequest
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
@@ -31,7 +31,10 @@ def list_users(
     items = []
     for user in users:
         entry = UserPublic.model_validate(user).model_dump(mode="json")
-        entry["_links"] = {"role": f"{prefix}/admin/users/{user.id}/role"}
+        entry["_links"] = {
+            "role": f"{prefix}/admin/users/{user.id}/role",
+            "status": f"{prefix}/admin/users/{user.id}/status",
+        }
         items.append(entry)
     return JSONResponse(
         status_code=status.HTTP_200_OK,
@@ -70,5 +73,43 @@ def update_user_role(
     db.refresh(target)
     prefix = get_settings().API_V1_PREFIX
     result = UserPublic.model_validate(target).model_dump(mode="json")
-    result["_links"] = {"self": f"{prefix}/admin/users/{target.id}/role"}
+    result["_links"] = {
+        "self": f"{prefix}/admin/users/{target.id}/role",
+        "status": f"{prefix}/admin/users/{target.id}/status",
+    }
+    return JSONResponse(status_code=status.HTTP_200_OK, content=result)
+
+
+@router.patch(
+    "/users/{user_id}/status",
+    summary="Activate or suspend a user account (admin only)",
+)
+def update_user_status(
+    user_id: uuid.UUID,
+    payload: UserStatusUpdateRequest,
+    admin_user: User = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    """Suspend or re-activate a non-self account and revoke tokens when suspended."""
+    target = db.get(User, user_id)
+    if target is None:
+        raise AppError(status_code=404, code="user_not_found", message="User not found.")
+    if target.id == admin_user.id and not payload.is_active:
+        raise AppError(
+            status_code=400,
+            code="cannot_deactivate_self",
+            message="Admins cannot suspend their own active account.",
+        )
+
+    target.is_active = payload.is_active
+    if not payload.is_active:
+        target.token_version += 1
+    db.commit()
+    db.refresh(target)
+    prefix = get_settings().API_V1_PREFIX
+    result = UserPublic.model_validate(target).model_dump(mode="json")
+    result["_links"] = {
+        "self": f"{prefix}/admin/users/{target.id}/status",
+        "role": f"{prefix}/admin/users/{target.id}/role",
+    }
     return JSONResponse(status_code=status.HTTP_200_OK, content=result)

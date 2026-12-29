@@ -253,7 +253,9 @@ def list_apis(
     verified_only: bool = Query(default=False),
     mine: bool = Query(default=False),
     status_filter: str | None = Query(default=None, alias="status"),
-    sort: str = Query(default="newest", pattern="^(name|newest|rating|reliability)$"),
+    sort: str = Query(
+        default="newest", pattern="^(name|newest|rating|reliability|rest_doctor)$"
+    ),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=12, ge=1, le=50),
     current_user: User | None = Depends(get_current_user_optional),
@@ -342,15 +344,26 @@ def list_apis(
     if sort == "name":
         stmt = stmt.order_by(asc(func.lower(ApiEntry.name)))
     elif sort == "rating":
-        stmt = stmt.order_by(desc(ApiEntry.avg_rating).nulls_last(), desc(ApiEntry.created_at))
+        stmt = stmt.order_by(
+            desc(ApiEntry.avg_rating).nulls_last(),
+            desc(ApiEntry.is_verified_source),
+            desc(ApiEntry.created_at),
+        )
     elif sort == "reliability":
         stmt = stmt.order_by(
             desc(ApiEntry.uptime_pct).nulls_last(),
             asc(ApiEntry.avg_latency_ms).nulls_last(),
+            desc(ApiEntry.is_verified_source),
+            desc(ApiEntry.created_at),
+        )
+    elif sort == "rest_doctor":
+        stmt = stmt.order_by(
+            desc(ApiEntry.rest_doctor_report["score"].as_integer()).nulls_last(),
+            desc(ApiEntry.is_verified_source),
             desc(ApiEntry.created_at),
         )
     else:
-        stmt = stmt.order_by(desc(ApiEntry.created_at))
+        stmt = stmt.order_by(desc(ApiEntry.is_verified_source), desc(ApiEntry.created_at))
 
     paged_stmt = stmt.add_columns(func.count().over().label("total_count")).offset(offset).limit(page_size)
     rows = db.execute(paged_stmt).all()

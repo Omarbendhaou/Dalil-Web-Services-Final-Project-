@@ -435,3 +435,35 @@ def test_format_verified_filters_and_rating_update_delete(
     assert after_delete.json()["rating_count"] == 0
     assert after_delete.json()["avg_rating"] is None
     assert after_delete.json()["my_rating"] is None
+
+
+def test_sort_by_rest_doctor_and_verified_first_default_order(
+    client: TestClient, db_session: Session
+) -> None:
+    """Default newest ordering puts verified sources first, and sort=rest_doctor orders highest scores first."""
+    seed_tunisian_apis(db_session)
+
+    # Inject a lower scored analyzed entry so sort=rest_doctor places dalil-catalog-api (100) ahead of it
+    bct = db_session.scalar(select(ApiEntry).where(ApiEntry.slug == "bct-exchange-rate-api"))
+    assert bct is not None
+    bct.rest_doctor_report = {"status": "analyzed", "score": 70, "max_score": 100}
+    db_session.commit()
+
+    by_doc = client.get("/api/v1/apis", params={"sort": "rest_doctor", "page_size": 20})
+    assert by_doc.status_code == 200
+    items = by_doc.json()["items"]
+    assert items[0]["slug"] == "dalil-catalog-api"
+    bct_idx = next(i for i, item in enumerate(items) if item["slug"] == "bct-exchange-rate-api")
+    unscored_idx = next(
+        i
+        for i, item in enumerate(items)
+        if item["rest_doctor_report"].get("score") is None
+    )
+    assert bct_idx < unscored_idx
+
+    default_list = client.get("/api/v1/apis", params={"page_size": 20}).json()["items"]
+    first_unverified = next(
+        (i for i, item in enumerate(default_list) if not item["is_verified_source"]),
+        len(default_list),
+    )
+    assert all(item["is_verified_source"] for item in default_list[:first_unverified])

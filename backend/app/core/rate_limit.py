@@ -14,13 +14,14 @@ from app.core.errors import AppError
 class SlidingWindowRateLimiter:
     """In-memory sliding-window rate limiter keyed by (scope, client_ip) with stale-key eviction."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_buckets: int = 10_000) -> None:
         self._events: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._lock = Lock()
         self._last_sweep = 0.0
+        self._max_buckets = max_buckets
 
     def _sweep_expired_locked(self, now: float, window_seconds: int) -> None:
-        if now - self._last_sweep < max(30, window_seconds):
+        if now - self._last_sweep < max(30, window_seconds) and len(self._events) < self._max_buckets:
             return
         cutoff = now - window_seconds
         empty_keys: list[tuple[str, str]] = []
@@ -31,6 +32,9 @@ class SlidingWindowRateLimiter:
                 empty_keys.append(bucket_key)
         for bucket_key in empty_keys:
             del self._events[bucket_key]
+        while len(self._events) >= self._max_buckets:
+            oldest_key = next(iter(self._events))
+            del self._events[oldest_key]
         self._last_sweep = now
 
     def check(self, key: str, client_ip: str, max_requests: int, window_seconds: int = 60) -> int:

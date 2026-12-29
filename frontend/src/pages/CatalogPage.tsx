@@ -50,7 +50,10 @@ export function CatalogPage({
   const verifiedOnly = searchParams.get("verified") === "true";
   const rawSort = searchParams.get("sort");
   const sort: SortOption =
-    rawSort === "name" || rawSort === "rating" || rawSort === "reliability"
+    rawSort === "name" ||
+    rawSort === "rating" ||
+    rawSort === "reliability" ||
+    rawSort === "rest_doctor"
       ? rawSort
       : "newest";
   const rawPage = Number(searchParams.get("page") ?? "1");
@@ -469,6 +472,7 @@ export function CatalogPage({
               <option value="name">{t("catalog.sortName")}</option>
               <option value="rating">{t("catalog.sortRating")}</option>
               <option value="reliability">{t("catalog.sortReliability")}</option>
+              <option value="rest_doctor">{t("catalog.sortRestDoctor")}</option>
             </select>
           </div>
 

@@ -721,3 +721,28 @@ Fix all remaining issues from the second strict evaluation (`17.5 / 20`).
 ### Tests & Verification
 - `backend/.venv/Scripts/python.exe -m pytest -v`: **59 passed in 54.24s** (0 failures, 0 skipped).
 - `npm test` (`frontend/`): **12 passed (12)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `21.34s`.
+
+---
+
+## Session 28 — 2026-12-29 — Third-Pass Hardest Visitor Polish (Admin Users UI, Detail Pagination, Focus Trap, REST Doctor Sort & Refresh Cookies)
+
+### Request
+Implement the remaining suggestions from the `18.5 / 20` strict evaluation (`do those`).
+
+### Actions Taken
+1. **Admin User Management & Account Suspension (`admin.py`, `schemas/auth.py`, `AdminPage.tsx`, `apiClient.ts`, `i18n/*`):**
+   - Added `PATCH /api/v1/admin/users/{user_id}/status` (`UserStatusUpdateRequest`) to suspend/reactivate non-self accounts while incrementing `token_version` on suspension.
+   - Added the `Users & Roles` tab to `AdminPage.tsx` with role selectors (`visitor`/`provider`/`admin`) and `Suspend`/`Activate` controls (self-protected).
+2. **Detail Pagination & Decoupled Fetches (`ApiDetailPage.tsx`):**
+   - Added pagination controls (`Previous` / `Page X of Y` / `Next`) for Proof Verification History and Community Ratings when `total_pages > 1`.
+   - Replaced `user` with `userId` in `loadAll` dependencies so language/profile updates do not trigger redundant full-page fetches.
+3. **AI Drawer WCAG Focus Trap (`AiSidePanel.tsx`):**
+   - Captures `previousFocusRef` on open, focuses the panel close button, wraps `Tab`/`Shift+Tab` inside visible focusable controls, and restores trigger focus on close.
+4. **`sort=rest_doctor`, Verified-First Default Ranking, `HttpOnly` Refresh Cookies & Bounded Caches (`apis.py`, `CatalogPage.tsx`, `auth.py`, `rate_limit.py`, `oauth.py`):**
+   - Added `sort=rest_doctor` using `rest_doctor_report["score"].as_integer()` across SQLite/PostgreSQL and ranked `is_verified_source=true` ahead of unverified entries by default.
+   - Issued and honored `HttpOnly; SameSite=Lax` `dalil_refresh_token` cookies alongside JSON tokens on `/auth/*` (`credentials: "include"` in `apiClient.ts`).
+   - Added LRU-style capacity caps (`max_buckets=10_000` in `SlidingWindowRateLimiter`, `max_jtis=50_000` in `OAuthStateStore`).
+
+### Tests & Verification
+- `backend/.venv/Scripts/python.exe -m pytest -v`: **61 passed in 64.99s** (0 failures, 0 skipped).
+- `npm test` (`frontend/`): **13 passed (13)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded in `20.63s`.

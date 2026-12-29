@@ -1,4 +1,5 @@
 import type {
+  AdminUserListResponse,
   AiRecommendResponse,
   ApiCreatePayload,
   ApiEntry,
@@ -138,6 +139,7 @@ async function tryRefreshSession(): Promise<boolean> {
   try {
     const resp = await fetch(`${API_BASE}/auth/refresh`, {
       method: "POST",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refreshToken }),
     });
@@ -173,6 +175,7 @@ async function apiFetch<T>(
   try {
     resp = await fetch(`${API_BASE}${path}`, {
       ...rest,
+      credentials: "include",
       headers: mergedHeaders,
     });
   } catch {
@@ -297,6 +300,20 @@ export const dalilApi = {
     apiFetch<ApiEntry>(`/apis/${encodeURIComponent(slug)}/moderation`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
+    }),
+
+  listAdminUsers: () => apiFetch<AdminUserListResponse>("/admin/users"),
+
+  updateUserRole: (userId: string, role: "visitor" | "provider" | "admin") =>
+    apiFetch<User>(`/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+
+  updateUserStatus: (userId: string, isActive: boolean) =>
+    apiFetch<User>(`/admin/users/${encodeURIComponent(userId)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: isActive }),
     }),
 
   login: async (email: string, password: string) => {

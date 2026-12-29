@@ -389,3 +389,75 @@ def test_change_password_rotates_tokens_and_delete_account_cleans_up(
         ).status_code
         == 401
     )
+
+
+def test_http_only_refresh_cookie_and_admin_user_status_suspension(
+    client: TestClient, db_session: Session
+) -> None:
+    """Refresh sets/reads HttpOnly cookie and admin can suspend/reactivate accounts (never self)."""
+    reg = _register(client, "cookie-user@dalil.tn", "CookiePass123")
+    assert reg.status_code == 201
+    assert "dalil_refresh_token" in reg.cookies
+
+    # Cookie-based refresh works with empty JSON body
+    refreshed = client.post("/api/v1/auth/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.json()["access_token"]
+
+    ensure_admin_from_env(
+        db_session,
+        Settings(
+            DATABASE_URL="sqlite:///:memory:",
+            ADMIN_EMAIL="superadmin@dalil.tn",
+            ADMIN_PASSWORD="AdminSuperSecurePassword2027",
+        ),
+    )
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@dalil.tn", "password": "AdminSuperSecurePassword2027"},
+    ).json()
+    admin_tok = admin_login["access_token"]
+    admin_id = admin_login["user"]["id"]
+    target_id = reg.json()["user"]["id"]
+
+    # Admin cannot suspend self
+    assert (
+        client.patch(
+            f"/api/v1/admin/users/{admin_id}/status",
+            headers={"Authorization": f"Bearer {admin_tok}"},
+            json={"is_active": False},
+        ).status_code
+        == 400
+    )
+
+    # Suspending target blocks subsequent login
+    suspended = client.patch(
+        f"/api/v1/admin/users/{target_id}/status",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"is_active": False},
+    )
+    assert suspended.status_code == 200
+    assert suspended.json()["is_active"] is False
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "cookie-user@dalil.tn", "password": "CookiePass123"},
+        ).status_code
+        == 403
+    )
+
+    # Re-activating restores login
+    reactivated = client.patch(
+        f"/api/v1/admin/users/{target_id}/status",
+        headers={"Authorization": f"Bearer {admin_tok}"},
+        json={"is_active": True},
+    )
+    assert reactivated.status_code == 200
+    assert reactivated.json()["is_active"] is True
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "cookie-user@dalil.tn", "password": "CookiePass123"},
+        ).status_code
+        == 200
+    )

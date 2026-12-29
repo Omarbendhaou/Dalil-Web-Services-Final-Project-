@@ -8,7 +8,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { translateCategory, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
@@ -36,6 +36,9 @@ export function AiSidePanel({
 }: AiSidePanelProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<AiPanelTab>(initialTab);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // Goal-to-Stack + Catalog Recommendations state
   const [goalInput, setGoalInput] = useState("");
@@ -58,12 +61,48 @@ export function AiSidePanel({
   }, [initialTab]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === "function") {
+        previousFocusRef.current.focus();
+        previousFocusRef.current = null;
+      }
+      return;
+    }
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusTimer = window.setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 0);
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && panelRef.current) {
+        const focusables = Array.from(
+          panelRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -140,7 +179,10 @@ export function AiSidePanel({
       aria-modal="true"
       aria-labelledby="ai-panel-title"
     >
-      <div className="flex h-full w-full max-w-xl flex-col border-s border-hairline bg-surface shadow-2xl">
+      <div
+        ref={panelRef}
+        className="flex h-full w-full max-w-xl flex-col border-s border-hairline bg-surface shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
           <div>
@@ -154,6 +196,7 @@ export function AiSidePanel({
             <p className="mt-1 text-xs text-stone">{t("ai.panelSubtitle")}</p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             aria-label={t("ai.closePanel")}
             onClick={onClose}

@@ -19,7 +19,7 @@ export type ResultKind =
   | "timeout"
   | "blocked";
 
-export type SortOption = "newest" | "name" | "rating" | "reliability";
+export type SortOption = "newest" | "name" | "rating" | "reliability" | "rest_doctor";
 
 export interface User {
   id: string;
@@ -141,6 +141,12 @@ export interface ApiListResponse {
   _links: Record<string, string | null>;
 }
 
+export interface AdminUserListResponse {
+  items: User[];
+  total: number;
+  _links: Record<string, string>;
+}
+
 export interface FilterMetadata {
   categories: string[];
   definition_formats: DefinitionFormat[];
@@ -182,6 +188,12 @@ export interface CheckListResponse {
   _links: Record<string, string | null>;
 }
 
+export interface AdminUserListResponse {
+  items: User[];
+  total: number;
+  _links: Record<string, string>;
+}
+
 export interface RatingEntry {
   id: string;
   api_id: string;
@@ -201,6 +213,12 @@ export interface RatingListResponse {
   page_size: number;
   total_pages: number;
   _links: Record<string, string | null>;
+}
+
+export interface AdminUserListResponse {
+  items: User[];
+  total: number;
+  _links: Record<string, string>;
 }
 
 export interface ApiCreatePayload {
@@ -339,4 +357,10 @@ export interface SearchRequestListResponse {
   page_size: number;
   total_pages: number;
   _links: Record<string, string | null>;
+}
+
+export interface AdminUserListResponse {
+  items: User[];
+  total: number;
+  _links: Record<string, string>;
 }

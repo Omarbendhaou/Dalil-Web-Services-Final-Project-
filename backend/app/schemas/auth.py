@@ -52,7 +52,7 @@ class LoginRequest(BaseModel):
 class RefreshRequest(BaseModel):
     """Payload to rotate a refresh token and obtain a new access token."""
 
-    refresh_token: str = Field(min_length=10, max_length=2048)
+    refresh_token: str | None = Field(default=None, min_length=10, max_length=2048)
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -84,6 +84,12 @@ class RoleUpdateRequest(BaseModel):
     """Admin-only payload to change a user's role."""
 
     role: AllowedRole
+
+
+class UserStatusUpdateRequest(BaseModel):
+    """Admin-only payload to activate or suspend a user account."""
+
+    is_active: bool
 
 
 class UserPublic(BaseModel):

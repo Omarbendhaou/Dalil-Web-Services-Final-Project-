@@ -55,9 +55,14 @@ export function ApiDetailPage() {
   const [api, setApi] = useState<ApiEntry | null>(null);
   const [checks, setChecks] = useState<CheckEntry[]>([]);
   const [checkCount, setCheckCount] = useState(0);
+  const [checksPage, setChecksPage] = useState(1);
+  const [checksTotalPages, setChecksTotalPages] = useState(1);
   const [timeWindow, setTimeWindow] = useState<TimeWindow | null>(null);
   const [ratings, setRatings] = useState<RatingEntry[]>([]);
+  const [ratingsPage, setRatingsPage] = useState(1);
+  const [ratingsTotalPages, setRatingsTotalPages] = useState(1);
   const [myRating, setMyRating] = useState<RatingEntry | null>(null);
+  const userId = user?.id ?? null;
   const [confirmDeleteRating, setConfirmDeleteRating] = useState(false);
   const [meta, setMeta] = useState<FilterMetadata | null>(null);
 
@@ -117,18 +122,20 @@ export function ApiDetailPage() {
     try {
       const [detailRes, checksRes, ratingsRes] = await Promise.all([
         dalilApi.getApiDetail(slug),
-        dalilApi.listChecks(slug),
-        dalilApi.listRatings(slug),
+        dalilApi.listChecks(slug, checksPage),
+        dalilApi.listRatings(slug, ratingsPage),
       ]);
       setApi(detailRes);
       populateEditForm(detailRes);
       setChecks(checksRes.items);
       setCheckCount(checksRes.check_count);
+      setChecksTotalPages(Math.max(1, checksRes.total_pages || 1));
       setTimeWindow(checksRes.time_window);
       setRatings(ratingsRes.items);
+      setRatingsTotalPages(Math.max(1, ratingsRes.total_pages || 1));
       const mine =
         ratingsRes.my_rating ??
-        (user ? ratingsRes.items.find((r) => r.user_id === user.id) ?? null : null);
+        (userId ? ratingsRes.items.find((r) => r.user_id === userId) ?? null : null);
       setMyRating(mine);
       if (mine) {
         setRatingScore(mine.score);
@@ -141,7 +148,7 @@ export function ApiDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [slug, populateEditForm, t, user]);
+  }, [slug, checksPage, ratingsPage, populateEditForm, t, userId]);
 
   useEffect(() => {
     void loadAll();
@@ -878,6 +885,34 @@ export function ApiDetailPage() {
                     ))}
                   </tbody>
                 </table>
+                {checksTotalPages > 1 && (
+                  <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-xs">
+                    <button
+                      type="button"
+                      disabled={checksPage <= 1}
+                      onClick={() => setChecksPage((p) => Math.max(1, p - 1))}
+                      className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                    >
+                      {t("catalog.previousPage")}
+                    </button>
+                    <span className="font-mono text-stone tabular-nums">
+                      {t("catalog.pageSummary", {
+                        page: checksPage,
+                        totalPages: checksTotalPages,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={checksPage >= checksTotalPages}
+                      onClick={() =>
+                        setChecksPage((p) => Math.min(checksTotalPages, p + 1))
+                      }
+                      className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                    >
+                      {t("catalog.nextPage")}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </section>
@@ -1019,6 +1054,7 @@ export function ApiDetailPage() {
             {ratings.length === 0 ? (
               <p className="mt-4 text-sm text-stone">{t("detail.ratingsEmpty")}</p>
             ) : (
+              <>
               <ul className="mt-4 space-y-3">
                 {ratings.map((r) => (
                   <li
@@ -1043,6 +1079,35 @@ export function ApiDetailPage() {
                   </li>
                 ))}
               </ul>
+              {ratingsTotalPages > 1 && (
+                <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-xs">
+                  <button
+                    type="button"
+                    disabled={ratingsPage <= 1}
+                    onClick={() => setRatingsPage((p) => Math.max(1, p - 1))}
+                    className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    {t("catalog.previousPage")}
+                  </button>
+                  <span className="font-mono text-stone tabular-nums">
+                    {t("catalog.pageSummary", {
+                      page: ratingsPage,
+                      totalPages: ratingsTotalPages,
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={ratingsPage >= ratingsTotalPages}
+                    onClick={() =>
+                      setRatingsPage((p) => Math.min(ratingsTotalPages, p + 1))
+                    }
+                    className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                  >
+                    {t("catalog.nextPage")}
+                  </button>
+                </div>
+              )}
+              </>
             )}
           </section>
         </div>

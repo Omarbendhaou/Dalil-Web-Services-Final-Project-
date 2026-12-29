@@ -1361,4 +1361,126 @@ describe("Dalil Frontend (Step 7)", () => {
       await screen.findByText("Password updated and active sessions rotated.")
     ).toBeInTheDocument();
   });
+
+  it("supports Admin Users & Roles management, detail pagination, rest_doctor sort, and AI drawer focus restore", async () => {
+    const user = userEvent.setup();
+    const adminUser: User = {
+      id: "admin-1",
+      email: "admin@dalil.tn",
+      full_name: "Admin",
+      role: "admin",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    let memberUser: User = {
+      id: "user-member-2",
+      email: "member@dalil.tn",
+      full_name: "Member Dev",
+      role: "provider",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    window.localStorage.setItem("dalil_access_token", "adm-tok");
+    window.localStorage.setItem("dalil_user", JSON.stringify(adminUser));
+
+    const requestedUrls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requestedUrls.push(url);
+        if (url === "/api/v1/auth/me") return mockJsonResponse(adminUser);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url === "/api/v1/admin/users") {
+          return mockJsonResponse({
+            items: [adminUser, memberUser],
+            total: 2,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/admin/users/user-member-2/status" && init?.method === "PATCH") {
+          memberUser = { ...memberUser, is_active: false };
+          return mockJsonResponse(memberUser);
+        }
+        if (url === "/api/v1/apis/tunisia-open-data-ckan") return mockJsonResponse(LIVE_API);
+        if (url.startsWith("/api/v1/apis/tunisia-open-data-ckan/checks")) {
+          const isPage2 = url.includes("page=2");
+          return mockJsonResponse({
+            items: [
+              {
+                ...CHECK_SAMPLE,
+                id: isPage2 ? "chk-page-2" : "chk-page-1",
+                what_tested: isPage2 ? "Page 2 Proof row tested" : "Page 1 Proof row tested",
+              },
+            ],
+            total: 2,
+            check_count: 2,
+            latest_result_kind: "live_api_responded",
+            time_window: LIVE_API.time_window,
+            uptime_pct: 100.0,
+            avg_latency_ms: 420,
+            github_repo: null,
+            github_activity: {},
+            page: isPage2 ? 2 : 1,
+            page_size: 12,
+            total_pages: 2,
+            _links: {},
+          });
+        }
+        if (url.startsWith("/api/v1/apis/tunisia-open-data-ckan/ratings")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            rating_count: 0,
+            avg_rating: null,
+            my_rating: null,
+            page: 1,
+            page_size: 12,
+            total_pages: 1,
+            _links: {},
+          });
+        }
+        return mockJsonResponse({
+          items: [LIVE_API],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    // 1. Sort by REST Doctor + AI drawer focus management (moves inside on open, restores on Escape)
+    renderApp("/");
+    await user.selectOptions(await screen.findByLabelText("Sort by"), "rest_doctor");
+    expect(requestedUrls.some((u) => u.includes("sort=rest_doctor"))).toBe(true);
+
+    const openAiBtn = screen.getByRole("button", { name: "AI & Open Data" });
+    await user.click(openAiBtn);
+    const closeAiBtn = await screen.findByRole("button", { name: "Close assistant panel" });
+    expect(document.activeElement).toBe(closeAiBtn);
+    await user.keyboard("{Escape}");
+    expect(document.activeElement).toBe(openAiBtn);
+
+    // 2. Detail page Proof history pagination loads page 2
+    await user.click(screen.getByRole("link", { name: /Inspect Proof & Use API/i }));
+    expect(await screen.findByText("Page 1 Proof row tested")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Page 2 Proof row tested")).toBeInTheDocument();
+
+    // 3. Admin Users & Roles tab allows suspending a non-self account
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    await user.click(within(nav).getByRole("link", { name: "Admin Approval" }));
+    await user.click(await screen.findByRole("tab", { name: "Users & Roles" }));
+    expect(await screen.findByText("member@dalil.tn")).toBeInTheDocument();
+    const suspendButtons = screen.getAllByRole("button", { name: "Suspend" });
+    expect(suspendButtons[0]).toBeDisabled();
+    await user.click(suspendButtons[1]);
+    expect(await screen.findByText(/Updated member@dalil\.tn/i)).toBeInTheDocument();
+  });
 });

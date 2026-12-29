@@ -56,13 +56,14 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/admin/users` | `admin` only | List registered accounts (without password hashes) | `200`, `401`, `403` |
 | `PATCH` | `/api/v1/admin/users/{user_id}/role` | `admin` only | Update a user's role (`visitor`, `provider`, `admin`) | `200`, `400`, `401`, `403`, `404` |
+| `PATCH` | `/api/v1/admin/users/{user_id}/status` | `admin` only | Suspend or reactivate a non-self account (`is_active`), revoking active refresh tokens on suspension | `200`, `400`, `401`, `403`, `404` |
 
 > **Security Note:** Implicit grant (`response_type=token`) and OAuth Resource Owner Password Credentials grant (`grant_type=password`) are **strictly disabled** per RFC 9700.
 
 ### API Catalog (`apis`)
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/apis` | Public (`admin` can filter `status=pending`; signed-in owner can pass `mine=true`) | Browse approved APIs or signed-in owner's submissions (`avg_rating` nullable, `rating_count`, `check_count`, `latest_result_kind`, `time_window`). Query params: `q`, `category`, `platform`, `environment`, `definition_format`, `auth_method`, `is_official`, `verified_only`, `tag` / comma-separated `tags` (`AND` match), `mine`, `sort` (`name\|newest\|rating\|reliability`), `page`, `page_size` | `200`, `400`, `401` |
+| `GET` | `/api/v1/apis` | Public (`admin` can filter `status=pending`; signed-in owner can pass `mine=true`) | Browse approved APIs or signed-in owner's submissions (`avg_rating` nullable, `rating_count`, `check_count`, `latest_result_kind`, `time_window`). Query params: `q`, `category`, `platform`, `environment`, `definition_format`, `auth_method`, `is_official`, `verified_only`, `tag` / comma-separated `tags` (`AND` match), `mine`, `sort` (`name\|newest\|rating\|reliability\|rest_doctor`), `page`, `page_size` | `200`, `400`, `401` |
 | `GET` | `/api/v1/apis/{slug}` | Public (owner/admin if `pending`) | Full API details + Proof summary (`check_count`, `latest_result_kind`, `time_window`, `uptime_pct`, `avg_latency_ms`) + `avg_rating`/`rating_count` + REST Doctor report + Auth Passport + `_links` | `200`, `403`, `404` |
 | `POST` | `/api/v1/apis` | `provider`, `admin` (Rate-limited) | Publish new API (`pending`). Validates min 150-char description & SSRF-safe HTTPS URLs | `201`, `400`, `401`, `422`, `429` |
 | `PATCH` | `/api/v1/apis/{slug}` | Owner or `admin` | Update API fields (owner edit returns `pending` if URLs change; object-level check enforced) | `200`, `401`, `403`, `404`, `422` |
