@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { translateCategory, translateStatus, useTranslation } from "../i18n";
+import { translateCategory, translateFormat, translateStatus, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus } from "../types/api";
 
@@ -195,11 +195,8 @@ export function MySubmissionsPage() {
                     <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-ink">
                       {translateCategory(t, item.category)}
                     </span>
-                    <span
-                      dir="ltr"
-                      className="rounded border border-hairline bg-canvas px-2 py-0.5 font-mono text-stone"
-                    >
-                      {item.definition_format}
+                    <span className="rounded border border-hairline bg-canvas px-2 py-0.5 text-stone">
+                      {translateFormat(t, item.definition_format)}
                     </span>
                   </div>
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { translateCategory, translateStatus, useTranslation } from "../i18n";
+import { translateCategory, translateFormat, translateStatus, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus } from "../types/api";
 
@@ -152,8 +152,8 @@ export function AdminPage() {
                     <span className="rounded bg-canvas px-2 py-0.5 text-ink border border-hairline">
                       {translateCategory(t, item.category)}
                     </span>
-                    <span className="rounded bg-canvas px-2 py-0.5 font-mono text-stone border border-hairline">
-                      {item.definition_format}
+                    <span className="rounded bg-canvas px-2 py-0.5 text-stone border border-hairline">
+                      {translateFormat(t, item.definition_format)}
                     </span>
                   </div>
 

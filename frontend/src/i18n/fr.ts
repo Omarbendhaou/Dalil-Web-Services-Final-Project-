@@ -112,6 +112,10 @@ export const frMessages: MessageCatalog = {
     editApiButton: "Modifier l'API",
     cancelEditButton: "Annuler",
     saveEditButton: "Enregistrer",
+    pendingReviewNotice:
+      "Statut de modération : En attente — visible uniquement par le propriétaire et les administrateurs jusqu'à l'approbation.",
+    rejectedReviewNotice:
+      "Statut de modération : Rejetée — modifiez les métadonnées et enregistrez pour soumettre à nouveau.",
     deleteButton: "Supprimer l'API",
     confirmDeleteButton: "Confirmer la suppression",
     deleting: "Suppression...",
@@ -235,6 +239,34 @@ export const frMessages: MessageCatalog = {
     open: "Ouverte",
     fulfilled: "Traitée",
   },
+  platforms: {
+    web: "Web",
+    mobile: "Mobile",
+    cloud: "Cloud",
+    iot: "IoT",
+    government: "Gouvernement",
+    all: "Toutes plateformes",
+  },
+  environments: {
+    production: "Production",
+    sandbox: "Sandbox (Bac à sable)",
+    both: "Production & Sandbox",
+  },
+  formats: {
+    openapi: "OpenAPI / Swagger",
+    blueprint: "API Blueprint",
+    raml: "RAML",
+    wadl: "WADL",
+    discovery: "Google Discovery",
+    other: "Autre",
+  },
+  authMethods: {
+    none: "Aucune (Publique)",
+    api_key: "Clé API",
+    basic: "HTTP Basic",
+    hmac: "Signature HMAC",
+    oauth2: "OAuth 2.0",
+  },
   errors: {
     retry: "Réessayer",
     unexpected: "Une erreur est survenue lors de l'appel à l'API Dalil.",
@@ -327,6 +359,8 @@ export const frMessages: MessageCatalog = {
     zeroResultLogged:
       "Cette recherche sans résultat a été enregistrée dans le tableau des API manquantes.",
     requestThisButton: "Demander cette API",
+    signInToRequest: "Se connecter pour demander cette API",
+    signInToSubmit: "Connectez-vous pour proposer ou voter pour des API tunisiennes manquantes.",
     requesting: "Envoi en cours...",
     loading: "Chargement des demandes...",
     voteSingular: "vote",

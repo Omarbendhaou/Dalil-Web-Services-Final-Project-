@@ -109,6 +109,10 @@ export const arMessages: MessageCatalog = {
     editApiButton: "تعديل البيانات",
     cancelEditButton: "إلغاء",
     saveEditButton: "حفظ التعديلات",
+    pendingReviewNotice:
+      "حالة المراجعة: قيد الانتظار — مرئية للمالك والمشرفين فقط حتى تتم الموافقة.",
+    rejectedReviewNotice:
+      "حالة المراجعة: مرفوضة — عدّل البيانات واحفظها لإعادة الإرسال للمراجعة.",
     deleteButton: "حذف الواجهة",
     confirmDeleteButton: "تأكيد الحذف",
     deleting: "جاري الحذف...",
@@ -232,6 +236,34 @@ export const arMessages: MessageCatalog = {
     open: "مفتوح",
     fulfilled: "مُنفَّذ",
   },
+  platforms: {
+    web: "الويب",
+    mobile: "الهاتف الجوال",
+    cloud: "السحابة",
+    iot: "إنترنت الأشياء",
+    government: "حكومي",
+    all: "كل المنصات",
+  },
+  environments: {
+    production: "الإنتاج",
+    sandbox: "بيئة التجربة (Sandbox)",
+    both: "الإنتاج والتجربة",
+  },
+  formats: {
+    openapi: "OpenAPI / Swagger",
+    blueprint: "API Blueprint",
+    raml: "RAML",
+    wadl: "WADL",
+    discovery: "Google Discovery",
+    other: "أخرى",
+  },
+  authMethods: {
+    none: "بدون مصادقة (عامة)",
+    api_key: "مفتاح API",
+    basic: "HTTP Basic",
+    hmac: "توقيع HMAC",
+    oauth2: "OAuth 2.0",
+  },
   errors: {
     retry: "إعادة المحاولة",
     unexpected: "حدث خطأ غير متوقع أثناء الاتصال بخادم دليل.",
@@ -324,6 +356,8 @@ export const arMessages: MessageCatalog = {
     zeroResultLogged:
       "تم تسجيل هذا الطلب في لوحة الواجهات المطلوبة.",
     requestThisButton: "اطلب هذه الواجهة",
+    signInToRequest: "سجّل الدخول لطلب هذه الواجهة",
+    signInToSubmit: "سجّل الدخول لإرسال طلب واجهة تونسية مفقودة أو التصويت عليها.",
     requesting: "جاري إرسال الطلب...",
     loading: "جاري تحميل الواجهات المطلوبة...",
     voteSingular: "تصويت",

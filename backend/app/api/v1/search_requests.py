@@ -118,40 +118,38 @@ def list_search_requests(
 @router.post(
     "/search-requests",
     status_code=status.HTTP_201_CREATED,
-    summary="Log a zero-result search or submit a missing-API request",
+    summary="Submit a missing-API request (signed-in users; 1 vote per user)",
     dependencies=[Depends(rate_limit("search_requests", max_requests=20))],
 )
 def create_or_bump_search_request(
     payload: SearchRequestCreate,
-    current_user: User | None = Depends(get_current_user_optional),
+    current_user: User = Depends(require_roles("provider", "admin")),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    """Create a missing-API entry or increment demand if normalized query already exists."""
+    """Create a missing-API entry or add the signed-in user's single vote if query already exists."""
     normalized = payload.query_text
     existing = db.scalar(
         select(SearchRequest).where(func.lower(SearchRequest.query_text) == normalized.lower())
     )
     if existing is not None:
+        uid = str(current_user.id)
         voter_ids = [str(v) for v in (existing.voter_ids or [])]
-        if current_user is not None:
-            uid = str(current_user.id)
-            if uid not in voter_ids:
-                voter_ids.append(uid)
-                existing.voter_ids = voter_ids
-                existing.votes += 1
-                db.commit()
-                db.refresh(existing)
+        if uid not in voter_ids:
+            voter_ids.append(uid)
+            existing.voter_ids = voter_ids
+            existing.votes += 1
+            db.commit()
+            db.refresh(existing)
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content=_serialize_search_request(existing, current_user=current_user),
         )
 
-    voter_ids = [str(current_user.id)] if current_user is not None else []
     item = SearchRequest(
-        user_id=current_user.id if current_user is not None else None,
+        user_id=current_user.id,
         query_text=normalized,
         votes=1,
-        voter_ids=voter_ids,
+        voter_ids=[str(current_user.id)],
         status="open",
     )
     db.add(item)

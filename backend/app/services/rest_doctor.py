@@ -160,7 +160,7 @@ def analyze_openapi_spec(
         if not isinstance(responses, dict):
             continue
         codes = [str(k) for k in responses.keys()]
-        if any(c.startswith("2") for c in codes):
+        if any(c.startswith("2") or c == "304" for c in codes):
             ops_with_2xx += 1
         if any(c.startswith(("4", "5")) or c == "default" for c in codes):
             ops_with_error += 1
@@ -181,7 +181,7 @@ def analyze_openapi_spec(
             "status": "pass",
             "points": 20,
             "max_points": 20,
-            "reason": f"All {op_count} operation(s) define 2xx responses and {ops_with_error}/{op_count} define 4xx/5xx error codes.",
+            "reason": f"All {op_count} operation(s) define 2xx/304 responses and {ops_with_error}/{op_count} define 4xx/5xx error codes.",
         }
     elif ops_with_2xx > 0:
         status_check = {
@@ -207,18 +207,28 @@ def analyze_openapi_spec(
     spec_produces = spec.get("produces") if isinstance(spec.get("produces"), list) else []
     for _p, _m, op in operations:
         has_ct = False
+        has_bodyless_only = False
         responses = op.get("responses")
-        if isinstance(responses, dict):
+        if isinstance(responses, dict) and responses:
             for resp_obj in responses.values():
                 if isinstance(resp_obj, dict) and isinstance(resp_obj.get("content"), dict) and resp_obj["content"]:
                     has_ct = True
                     break
+            if not has_ct:
+                response_codes = [str(code).strip() for code in responses.keys()]
+                non_error_codes = [
+                    c
+                    for c in response_codes
+                    if not c.startswith(("4", "5")) and c != "default"
+                ]
+                if non_error_codes and all(c in ("204", "304") for c in non_error_codes):
+                    has_bodyless_only = True
         req_body = op.get("requestBody")
         if isinstance(req_body, dict) and isinstance(req_body.get("content"), dict) and req_body["content"]:
             has_ct = True
         if not has_ct and (spec_produces or (isinstance(op.get("produces"), list) and op["produces"])):
             has_ct = True
-        if has_ct:
+        if has_ct or has_bodyless_only:
             ops_with_ct += 1
 
     if op_count == 0:

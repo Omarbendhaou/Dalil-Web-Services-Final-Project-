@@ -82,18 +82,20 @@ export function SuccessBanner({ message }: { message: string }) {
 export function EmptyCatalogState({
   onReset,
   searchQuery,
+  canRequestMissing,
   requestingMissing,
   requestedMissing,
   onRequestMissing,
 }: {
   onReset?: () => void;
   searchQuery?: string;
+  canRequestMissing?: boolean;
   requestingMissing?: boolean;
   requestedMissing?: boolean;
   onRequestMissing?: () => void;
 }) {
   const { t } = useTranslation();
-  const canRequest = Boolean(searchQuery && searchQuery.trim().length >= 3 && onRequestMissing);
+  const hasSearch = Boolean(searchQuery && searchQuery.trim().length >= 3);
 
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-hairline bg-surface px-6 py-14 text-center">
@@ -113,17 +115,27 @@ export function EmptyCatalogState({
         </p>
       )}
       <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-        {canRequest && !requestedMissing && (
-          <button
-            type="button"
-            disabled={requestingMissing}
-            onClick={onRequestMissing}
-            className="min-h-[40px] rounded-xl border border-saffron/40 bg-saffron-soft px-4 py-2 text-xs font-semibold text-saffron hover:bg-saffron hover:text-white disabled:opacity-50"
-          >
-            {requestingMissing
-              ? t("missingApis.requesting")
-              : t("missingApis.requestThisButton")}
-          </button>
+        {hasSearch && !requestedMissing && (
+          canRequestMissing && onRequestMissing ? (
+            <button
+              type="button"
+              disabled={requestingMissing}
+              onClick={onRequestMissing}
+              className="min-h-[40px] rounded-xl border border-saffron/40 bg-saffron-soft px-4 py-2 text-xs font-semibold text-saffron hover:bg-saffron hover:text-white disabled:opacity-50"
+            >
+              {requestingMissing
+                ? t("missingApis.requesting")
+                : t("missingApis.requestThisButton")}
+            </button>
+          ) : (
+            <Link
+              to="/auth"
+              state={{ from: "/" }}
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-cobalt/30 bg-cobalt-soft px-4 py-2 text-xs font-semibold text-cobalt hover:bg-cobalt hover:text-white"
+            >
+              {t("missingApis.signInToRequest")}
+            </Link>
+          )
         )}
         {onReset && (
           <button

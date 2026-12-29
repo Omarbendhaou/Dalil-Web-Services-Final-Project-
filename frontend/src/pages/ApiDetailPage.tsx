@@ -19,7 +19,16 @@ import { RestDoctorCard } from "../components/RestDoctorCard";
 import { SnippetBox } from "../components/SnippetBox";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { translateCategory, translateStatus, useTranslation } from "../i18n";
+import {
+  translateAuthMethod,
+  translateCategory,
+  translateEnvironment,
+  translateFormat,
+  translatePlatform,
+  translateProofResultKind,
+  translateStatus,
+  useTranslation,
+} from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import { formatUtcTimestamp, formatWindowDuration } from "../lib/proofFormat";
 import type {
@@ -355,7 +364,9 @@ export function ApiDetailPage() {
 
       {api.status !== "approved" && (
         <div className="rounded-2xl border border-saffron/30 bg-saffron-soft px-4 py-3 text-sm font-medium text-saffron">
-          {translateStatus(t, api.status)}
+          {api.status === "rejected"
+            ? t("detail.rejectedReviewNotice")
+            : t("detail.pendingReviewNotice")}
         </div>
       )}
 
@@ -443,7 +454,7 @@ export function ApiDetailPage() {
               >
                 {(meta?.definition_formats ?? [editFormat]).map((fmt) => (
                   <option key={fmt} value={fmt}>
-                    {fmt}
+                    {translateFormat(t, fmt)}
                   </option>
                 ))}
               </select>
@@ -473,7 +484,7 @@ export function ApiDetailPage() {
               >
                 {(meta?.platforms ?? [editPlatform]).map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {translatePlatform(t, p)}
                   </option>
                 ))}
               </select>
@@ -491,7 +502,7 @@ export function ApiDetailPage() {
               >
                 {(meta?.environments ?? [editEnvironment]).map((env) => (
                   <option key={env} value={env}>
-                    {env}
+                    {translateEnvironment(t, env)}
                   </option>
                 ))}
               </select>
@@ -509,7 +520,7 @@ export function ApiDetailPage() {
               >
                 {(meta?.auth_methods ?? [editAuthMethod]).map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {translateAuthMethod(t, m)}
                   </option>
                 ))}
               </select>
@@ -565,8 +576,8 @@ export function ApiDetailPage() {
                   <span className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-ink">
                     {translateCategory(t, api.category)}
                   </span>
-                  <span dir="ltr" className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-stone">
-                    {api.platform} · {api.environment}
+                  <span className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-stone">
+                    {translatePlatform(t, api.platform)} · {translateEnvironment(t, api.environment)}
                   </span>
                   <span
                     className={`rounded-md px-2.5 py-0.5 font-semibold ${
@@ -808,8 +819,8 @@ export function ApiDetailPage() {
                         <td className="whitespace-nowrap py-2.5 pe-3 font-mono text-stone">
                           {formatUtcTimestamp(chk.checked_at)}
                         </td>
-                        <td className="whitespace-nowrap py-2.5 pe-3 font-mono font-semibold text-ink">
-                          {chk.result_kind}
+                        <td className="whitespace-nowrap py-2.5 pe-3 font-semibold text-ink">
+                          {translateProofResultKind(t, chk.result_kind)}
                         </td>
                         <td className="whitespace-nowrap py-2.5 pe-3 font-mono text-stone tabular-nums">
                           {chk.status_code ?? "—"}
@@ -1002,15 +1013,17 @@ export function ApiDetailPage() {
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
                   <dt className="font-semibold text-stone">{t("detail.format")}</dt>
-                  <dd className="mt-0.5 font-mono uppercase text-ink">
-                    {api.definition_format}
+                  <dd className="mt-0.5 text-ink">
+                    {translateFormat(t, api.definition_format)}
                   </dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-stone">
                     {t("detail.authMethod")}
                   </dt>
-                  <dd className="mt-0.5 font-mono text-ink">{api.auth_method}</dd>
+                  <dd className="mt-0.5 text-ink">
+                    {translateAuthMethod(t, api.auth_method)}
+                  </dd>
                 </div>
               </div>
             </dl>

@@ -1,6 +1,11 @@
 import { ArrowRight, Globe } from "lucide-react";
 import { Link } from "react-router-dom";
-import { translateCategory, useTranslation } from "../i18n";
+import {
+  translateCategory,
+  translateEnvironment,
+  translatePlatform,
+  useTranslation,
+} from "../i18n";
 import { isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry } from "../types/api";
 import { ProofBadge } from "./ProofBadge";
@@ -21,8 +26,8 @@ export function ApiCard({ api, layout }: ApiCardProps) {
       <span className="rounded-md bg-canvas px-2 py-0.5 text-ink border border-hairline">
         {translateCategory(t, api.category)}
       </span>
-      <span dir="ltr" className="rounded-md bg-canvas px-2 py-0.5 text-stone border border-hairline">
-        {api.platform} · {api.environment}
+      <span className="rounded-md bg-canvas px-2 py-0.5 text-stone border border-hairline">
+        {translatePlatform(t, api.platform)} · {translateEnvironment(t, api.environment)}
       </span>
       <span
         className={`rounded-md px-2 py-0.5 font-semibold ${

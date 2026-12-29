@@ -648,3 +648,29 @@ Fix only these 5 items with tests, then stop, and confirm documentation-only che
 ### Tests & Verification
 - `backend/.venv/Scripts/python.exe -m pytest -v`: **54 passed in 53.55s** (0 failures, 0 skipped).
 - `npm test` (`frontend/`): **8 passed (8)** (`vitest v5.1.2` in `23.61s`); `npm run build` succeeded in `13.41s`.
+
+---
+
+## Session 25 — 2026-12-29 — Final Pre-Freeze Hardening & Tests
+
+### Request
+Implement the 5 final pre-freeze fixes with tests, run all tests and `docker compose up` from a fresh clone, push to GitHub, and report the actual CI result:
+1. REST Doctor must not require `Content-Type` on `204` or `304` responses.
+2. Make the Dalil self-check Proof work locally without weakening SSRF protection for user-submitted URLs.
+3. Translate option labels, proof result types, and the pending-review message in all 5 languages (`en`, `fr`, `ar`, `es`, `it`).
+4. Require sign-in to create a Missing-API request.
+5. Run all tests, fresh-clone `docker compose up`, push, and report real CI results.
+
+### Actions Taken
+1. **REST Doctor `204`/`304` Handling (`backend/app/services/rest_doctor.py`):**
+   - Updated the Content-Type check so operations whose non-error responses declare only bodyless `204`/`304` pass without requiring a response `content` media type, and updated `status_codes` so `304` counts alongside `2xx` as a valid non-error response.
+2. **Safe Local Self-Check Proof (`backend/app/services/proof.py`):**
+   - Added a strict in-process `httpx.ASGITransport` path exclusively for the curator-owned `dalil-catalog-api` entry targeting `https://dalil-api.onrender.com/openapi.json` (`GET /openapi.json`), leaving `ssrf.py` completely unchanged for all user-submitted URLs.
+3. **Complete 5-Language Option, Proof Result & Banner Localization (`frontend/src/i18n/*`, `CatalogPage.tsx`, `PublishPage.tsx`, `AdminPage.tsx`, `MySubmissionsPage.tsx`, `ApiCard.tsx`, `SnippetBox.tsx`, `ApiDetailPage.tsx`):**
+   - Added `platforms`, `environments`, `formats`, `authMethods`, `detail.pendingReviewNotice`, `detail.rejectedReviewNotice`, and Missing-API sign-in prompts across `en`, `fr`, `ar`, `es`, and `it`, plus `translateProofResultKind` in `ApiDetailPage.tsx`.
+4. **Missing-API Creation Auth Gate (`backend/app/api/v1/search_requests.py`, `docs/API.md`, `CatalogPage.tsx`, `StateBlocks.tsx`, `MissingApisPage.tsx`):**
+   - Changed `POST /api/v1/search-requests` to require `provider` or `admin` (`401` for anonymous callers) and replaced anonymous create CTAs/forms in the UI with Sign In links.
+
+### Tests & Verification
+- `backend/.venv/Scripts/python.exe -m pytest -v`: **55 passed in 52.19s** (0 failures, 0 skipped).
+- `npm test` (`frontend/`): **10 passed (10)** (`vitest v5.1.2`); `tsc -b && vite build` succeeded.

@@ -7,7 +7,13 @@ import {
   EmptyCatalogState,
   ErrorBanner,
 } from "../components/StateBlocks";
-import { translateCategory, useTranslation } from "../i18n";
+import { useAuth } from "../context/AuthContext";
+import {
+  translateCategory,
+  translateEnvironment,
+  translatePlatform,
+  useTranslation,
+} from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 import type { ApiEntry, FilterMetadata, SortOption } from "../types/api";
 
@@ -16,6 +22,7 @@ export function CatalogPage({
 }: {
   onOpenAiPanel?: (tab?: AiPanelTab) => void;
 }) {
+  const { user } = useAuth();
   const { t } = useTranslation();
   const [meta, setMeta] = useState<FilterMetadata | null>(null);
   const [apis, setApis] = useState<ApiEntry[]>([]);
@@ -243,7 +250,7 @@ export function CatalogPage({
               <option value="">{t("catalog.allPlatforms")}</option>
               {(meta?.platforms ?? []).map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {translatePlatform(t, p)}
                 </option>
               ))}
             </select>
@@ -293,7 +300,7 @@ export function CatalogPage({
               <option value="">{t("catalog.allEnvironments")}</option>
               {(meta?.environments ?? []).map((env) => (
                 <option key={env} value={env}>
-                  {env}
+                  {translateEnvironment(t, env)}
                 </option>
               ))}
             </select>
@@ -385,6 +392,7 @@ export function CatalogPage({
         <EmptyCatalogState
           onReset={hasActiveFilters ? resetFilters : undefined}
           searchQuery={q}
+          canRequestMissing={Boolean(user)}
           requestingMissing={requestingMissing}
           requestedMissing={requestedMissing}
           onRequestMissing={handleRequestMissingApi}

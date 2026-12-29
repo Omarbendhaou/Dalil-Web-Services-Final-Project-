@@ -84,7 +84,7 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/search-requests` | Public | List missing-API demand requests sorted by `votes` (`status=open\|fulfilled\|all`) | `200` |
-| `POST` | `/api/v1/search-requests` | Public / Authenticated (Rate-limited) | Submit a missing-API request (deduplicates normalized queries; anonymous repeats never increment votes; signed-in users count once per request) | `200`, `201`, `422`, `429` |
+| `POST` | `/api/v1/search-requests` | `provider`, `admin` (Rate-limited) | Submit a missing-API request (sign-in required; deduplicates normalized queries & counts max 1 vote per user) | `200`, `201`, `401`, `422`, `429` |
 | `POST` | `/api/v1/search-requests/{id}/votes` | `provider`, `admin` (Rate-limited) | Upvote an open missing-API request (1 vote per user via `voter_ids`) | `201`, `401`, `404`, `409`, `429` |
 | `PATCH` | `/api/v1/search-requests/{id}` | `admin` only | Mark a missing-API request `open` or `fulfilled` (optionally linked to `fulfilled_api_slug`) | `200`, `401`, `403`, `404`, `422` |
 

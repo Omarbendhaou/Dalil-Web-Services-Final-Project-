@@ -193,3 +193,85 @@ export function translateStatus(
   const key = STATUS_KEY_MAP[status];
   return key ? t(key) : status;
 }
+
+const PLATFORM_KEY_MAP: Record<string, TranslationKey> = {
+  web: "platforms.web",
+  mobile: "platforms.mobile",
+  cloud: "platforms.cloud",
+  iot: "platforms.iot",
+  government: "platforms.government",
+  all: "platforms.all",
+};
+
+export function translatePlatform(
+  t: (key: TranslationKey) => string,
+  platform: string
+): string {
+  const key = PLATFORM_KEY_MAP[platform];
+  return key ? t(key) : platform;
+}
+
+const ENV_KEY_MAP: Record<string, TranslationKey> = {
+  production: "environments.production",
+  sandbox: "environments.sandbox",
+  both: "environments.both",
+};
+
+export function translateEnvironment(
+  t: (key: TranslationKey) => string,
+  env: string
+): string {
+  const key = ENV_KEY_MAP[env];
+  return key ? t(key) : env;
+}
+
+const FORMAT_KEY_MAP: Record<string, TranslationKey> = {
+  openapi: "formats.openapi",
+  blueprint: "formats.blueprint",
+  raml: "formats.raml",
+  wadl: "formats.wadl",
+  discovery: "formats.discovery",
+  other: "formats.other",
+};
+
+export function translateFormat(
+  t: (key: TranslationKey) => string,
+  fmt: string
+): string {
+  const key = FORMAT_KEY_MAP[fmt];
+  return key ? t(key) : fmt;
+}
+
+const AUTH_METHOD_KEY_MAP: Record<string, TranslationKey> = {
+  none: "authMethods.none",
+  api_key: "authMethods.api_key",
+  basic: "authMethods.basic",
+  hmac: "authMethods.hmac",
+  oauth2: "authMethods.oauth2",
+};
+
+export function translateAuthMethod(
+  t: (key: TranslationKey) => string,
+  method: string
+): string {
+  const key = AUTH_METHOD_KEY_MAP[method];
+  return key ? t(key) : method;
+}
+
+const RESULT_KIND_KEY_MAP: Record<string, TranslationKey> = {
+  live_api_responded: "proof.liveApiResponded",
+  documentation_reachable: "proof.documentationReachable",
+  reachable_auth_required: "proof.reachableAuthRequired",
+  error: "proof.error",
+  timeout: "proof.timeout",
+  blocked: "proof.blocked",
+};
+
+export function translateProofResultKind(
+  t: (key: TranslationKey) => string,
+  kind: string | null | undefined
+): string {
+  if (!kind) return t("proof.unchecked");
+  const key = RESULT_KIND_KEY_MAP[kind];
+  return key ? t(key) : kind;
+}

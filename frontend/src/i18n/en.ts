@@ -111,6 +111,10 @@ export const enMessages = {
     editApiButton: "Edit API metadata",
     cancelEditButton: "Cancel edit",
     saveEditButton: "Save changes",
+    pendingReviewNotice:
+      "Moderation status: Pending — visible only to the owner and admins until approved.",
+    rejectedReviewNotice:
+      "Moderation status: Rejected — edit metadata and save to resubmit for review.",
     deleteButton: "Delete API",
     confirmDeleteButton: "Confirm delete",
     deleting: "Deleting...",
@@ -235,6 +239,34 @@ export const enMessages = {
     open: "Open",
     fulfilled: "Fulfilled",
   },
+  platforms: {
+    web: "Web",
+    mobile: "Mobile",
+    cloud: "Cloud",
+    iot: "IoT",
+    government: "Government",
+    all: "All platforms",
+  },
+  environments: {
+    production: "Production",
+    sandbox: "Sandbox",
+    both: "Production & Sandbox",
+  },
+  formats: {
+    openapi: "OpenAPI / Swagger",
+    blueprint: "API Blueprint",
+    raml: "RAML",
+    wadl: "WADL",
+    discovery: "Google Discovery",
+    other: "Other",
+  },
+  authMethods: {
+    none: "None (Public)",
+    api_key: "API Key",
+    basic: "HTTP Basic",
+    hmac: "HMAC Signature",
+    oauth2: "OAuth 2.0",
+  },
   errors: {
     retry: "Try again",
     unexpected: "Something went wrong while contacting the Dalil API.",
@@ -329,6 +361,8 @@ export const enMessages = {
     zeroResultLogged:
       "This zero-result search was recorded on the Missing-API Board.",
     requestThisButton: "Request this API",
+    signInToRequest: "Sign in to request this API",
+    signInToSubmit: "Sign in to submit or upvote missing Tunisian APIs.",
     requesting: "Submitting request...",
     loading: "Loading Missing-API requests...",
     voteSingular: "vote",

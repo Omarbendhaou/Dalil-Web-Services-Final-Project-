@@ -599,3 +599,49 @@ def test_list_and_detail_stats_avoid_n_plus_one_queries(
     assert detail["time_window"]["window_seconds"] == 600
     assert detail["rating_count"] == 1
     assert detail["avg_rating"] == 4.0
+
+
+def test_dalil_self_check_proof_works_locally_without_weakening_ssrf(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    """Dalil's seeded self-check runs against local FastAPI ASGI while user-submitted URLs still enforce SSRF."""
+    from app.db.seed import seed_tunisian_apis
+
+    seed_tunisian_apis(db_session)
+    self_api = db_session.scalar(
+        select(ApiEntry).where(ApiEntry.slug == "dalil-catalog-api")
+    )
+    assert self_api is not None
+
+    chk = asyncio.run(run_http_proof_check(self_api, db_session))
+    assert chk.is_up is True
+    assert chk.result_kind == "live_api_responded"
+    assert chk.status_code == 200
+    assert "self-check" in chk.what_tested.lower()
+    assert self_api.uptime_pct == 100.0
+
+    # User-submitted API pointing to localhost or private IP must STILL be rejected by SSRF
+    user_tok = client.post(
+        "/api/v1/auth/register",
+        json={"email": "ssrf-check@dalil.tn", "password": "StrongUserPass123"},
+    ).json()["access_token"]
+    for blocked in (
+        "http://localhost:8000/openapi.json",
+        "https://localhost/openapi.json",
+        "https://127.0.0.1/openapi.json",
+    ):
+        resp = client.post(
+            "/api/v1/apis",
+            headers={"Authorization": f"Bearer {user_tok}"},
+            json={
+                "name": "Localhost Probe API",
+                "definition_url": blocked,
+                "definition_format": "openapi",
+                "is_official": False,
+                "category": "Other",
+                "tags": ["ssrf"],
+                "description": "S" * 160,
+            },
+        )
+        assert resp.status_code == 422

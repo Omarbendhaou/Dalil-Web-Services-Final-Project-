@@ -59,7 +59,21 @@ def test_rest_doctor_scores_five_rules_with_reasons_and_never_calls_endpoints(
                         "422": {"description": "Validation Error", "content": {"application/json": {}}},
                     },
                 },
-            }
+                "delete": {
+                    "operationId": "deleteOrder",
+                    "responses": {
+                        "204": {"description": "No Content"},
+                    },
+                },
+            },
+            "/orders/cache": {
+                "get": {
+                    "operationId": "getCachedOrders",
+                    "responses": {
+                        "304": {"description": "Not Modified"},
+                    },
+                }
+            },
         },
     }
     clean_report = analyze_openapi_spec(
@@ -214,7 +228,7 @@ def test_auth_passport_enriched_for_all_methods_and_seeded_apis(db_session: Sess
     assert self_check.definition_format == "openapi"
     assert "self-check" in self_check.tags
     assert self_check.rest_doctor_report["status"] == "analyzed"
-    assert isinstance(self_check.rest_doctor_report["score"], int)
+    assert self_check.rest_doctor_report["score"] == 100
     assert len(self_check.rest_doctor_report["checks"]) == 5
     assert len(self_check.rest_doctor_report["reasons"]) == 5
 
@@ -240,20 +254,35 @@ def test_missing_api_board_capture_dedup_voting_and_fulfillment(
     user1_tok = _register_and_token(client, "voter1@dalil.tn")
     user2_tok = _register_and_token(client, "voter2@dalil.tn")
 
-    # 1. Visitor logs a zero-result search
-    created = client.post("/api/v1/search-requests", json={"query_text": "STEG electricity billing"})
+    # 1. Anonymous caller cannot create or bump Missing-API requests (401)
+    anon_create = client.post(
+        "/api/v1/search-requests",
+        json={"query_text": "STEG electricity billing"},
+    )
+    assert anon_create.status_code == 401
+
+    # 1b. Signed-in user1 creates the missing-API request (votes=1)
+    created = client.post(
+        "/api/v1/search-requests",
+        headers={"Authorization": f"Bearer {user1_tok}"},
+        json={"query_text": "STEG electricity billing"},
+    )
     assert created.status_code == 201
     req_id = created.json()["id"]
     assert created.json()["votes"] == 1
     assert created.json()["status"] == "open"
 
-    # 2. Anonymous duplicate request must NOT increase vote count (stays 1)
-    anon_dup = client.post("/api/v1/search-requests", json={"query_text": "  steg   electricity billing "})
-    assert anon_dup.status_code == 200
-    assert anon_dup.json()["id"] == req_id
-    assert anon_dup.json()["votes"] == 1
+    # 2. Same user1 submitting the query again does NOT increase votes (stays 1)
+    user1_dup = client.post(
+        "/api/v1/search-requests",
+        headers={"Authorization": f"Bearer {user1_tok}"},
+        json={"query_text": "  steg   electricity billing "},
+    )
+    assert user1_dup.status_code == 200
+    assert user1_dup.json()["id"] == req_id
+    assert user1_dup.json()["votes"] == 1
 
-    # 2b. Signed-in user submitting the same query via POST /search-requests counts once (1 -> 2), repeat stays 2
+    # 2b. Signed-in user2 submitting the same query counts once (1 -> 2), repeat stays 2
     bumped = client.post(
         "/api/v1/search-requests",
         headers={"Authorization": f"Bearer {user2_tok}"},
@@ -273,21 +302,23 @@ def test_missing_api_board_capture_dedup_voting_and_fulfillment(
     # 3. Unauthenticated user cannot call /votes directly
     assert client.post(f"/api/v1/search-requests/{req_id}/votes").status_code == 401
 
-    # 4. Authenticated user1 upvotes once -> 201; duplicate vote -> 409 Conflict
-    v1 = client.post(
-        f"/api/v1/search-requests/{req_id}/votes",
-        headers={"Authorization": f"Bearer {user1_tok}"},
-    )
-    assert v1.status_code == 201
-    assert v1.json()["votes"] == 3
-    assert v1.json()["user_has_voted"] is True
-
+    # 4. Duplicate vote via /votes from user1 -> 409 Conflict (already voted when creating)
     dup_vote = client.post(
         f"/api/v1/search-requests/{req_id}/votes",
         headers={"Authorization": f"Bearer {user1_tok}"},
     )
     assert dup_vote.status_code == 409
     assert dup_vote.json()["error"]["code"] == "already_voted"
+
+    # Signed-in user3 can upvote via /votes -> votes becomes 3
+    user3_tok = _register_and_token(client, "voter3@dalil.tn")
+    v3 = client.post(
+        f"/api/v1/search-requests/{req_id}/votes",
+        headers={"Authorization": f"Bearer {user3_tok}"},
+    )
+    assert v3.status_code == 201
+    assert v3.json()["votes"] == 3
+    assert v3.json()["user_has_voted"] is True
 
     # Second item with lower votes sorts after higher-voted item
     other = client.post(

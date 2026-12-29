@@ -112,6 +112,10 @@ export const esMessages: MessageCatalog = {
     editApiButton: "Editar API",
     cancelEditButton: "Cancelar",
     saveEditButton: "Guardar cambios",
+    pendingReviewNotice:
+      "Estado de moderación: Pendiente — visible solo para el propietario y administradores hasta su aprobación.",
+    rejectedReviewNotice:
+      "Estado de moderación: Rechazada — edita los metadatos y guarda para volver a enviarla.",
     deleteButton: "Eliminar API",
     confirmDeleteButton: "Confirmar eliminación",
     deleting: "Eliminando...",
@@ -235,6 +239,34 @@ export const esMessages: MessageCatalog = {
     open: "Abierta",
     fulfilled: "Resuelta",
   },
+  platforms: {
+    web: "Web",
+    mobile: "Móvil",
+    cloud: "Nube",
+    iot: "IoT",
+    government: "Gobierno",
+    all: "Todas las plataformas",
+  },
+  environments: {
+    production: "Producción",
+    sandbox: "Sandbox (Pruebas)",
+    both: "Producción y Sandbox",
+  },
+  formats: {
+    openapi: "OpenAPI / Swagger",
+    blueprint: "API Blueprint",
+    raml: "RAML",
+    wadl: "WADL",
+    discovery: "Google Discovery",
+    other: "Otro",
+  },
+  authMethods: {
+    none: "Ninguna (Pública)",
+    api_key: "Clave API",
+    basic: "HTTP Basic",
+    hmac: "Firma HMAC",
+    oauth2: "OAuth 2.0",
+  },
   errors: {
     retry: "Reintentar",
     unexpected: "Ocurrió un error al contactar con la API de Dalil.",
@@ -327,6 +359,8 @@ export const esMessages: MessageCatalog = {
     zeroResultLogged:
       "Esta solicitud fue registrada en el tablero de APIs faltantes.",
     requestThisButton: "Solicitar esta API",
+    signInToRequest: "Inicia sesión para solicitar esta API",
+    signInToSubmit: "Inicia sesión para enviar o votar por APIs tunecinas faltantes.",
     requesting: "Enviando solicitud...",
     loading: "Cargando solicitudes...",
     voteSingular: "voto",

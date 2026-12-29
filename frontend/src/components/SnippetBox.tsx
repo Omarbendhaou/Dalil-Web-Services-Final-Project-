@@ -1,6 +1,6 @@
 import { Check, Copy, KeyRound, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useTranslation } from "../i18n";
+import { translateAuthMethod, useTranslation } from "../i18n";
 import { buildApiSnippets, type SnippetLang } from "../lib/snippets";
 import type { ApiEntry } from "../types/api";
 
@@ -122,8 +122,8 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
             <KeyRound className="h-4 w-4" aria-hidden="true" />
             <span>{t("snippets.authPassportTitle")}</span>
           </div>
-          <p className="mt-2 font-mono text-xs font-semibold text-ink">
-            {t("snippets.authMethodPrefix")}: {api.auth_method}
+          <p className="mt-2 text-xs font-semibold text-ink">
+            {t("snippets.authMethodPrefix")}: {translateAuthMethod(t, api.auth_method)}
           </p>
           {authHeader && (
             <p className="mt-1 break-all font-mono text-xs text-stone">

@@ -113,31 +113,44 @@ export function MissingApisPage() {
           <p className="mt-2 text-sm text-stone">{t("missingApis.subtitle")}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
-          <label htmlFor="missing-api-input" className="sr-only">
-            {t("missingApis.submitLabel")}
-          </label>
-          <input
-            id="missing-api-input"
-            type="text"
-            required
-            minLength={2}
-            maxLength={200}
-            value={queryInput}
-            onChange={(e) => setQueryInput(e.target.value)}
-            placeholder={t("missingApis.submitPlaceholder")}
-            className="flex-1 min-h-[44px] rounded-xl border border-hairline bg-canvas px-4 text-sm text-ink"
-          />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="min-h-[44px] rounded-xl bg-cobalt px-5 py-2 text-sm font-semibold text-white hover:bg-cobalt-hover disabled:opacity-50"
-          >
-            {submitting
-              ? t("missingApis.submitting")
-              : t("missingApis.submitButton")}
-          </button>
-        </form>
+        {user ? (
+          <form onSubmit={handleSubmit} className="flex flex-col gap-2 sm:flex-row">
+            <label htmlFor="missing-api-input" className="sr-only">
+              {t("missingApis.submitLabel")}
+            </label>
+            <input
+              id="missing-api-input"
+              type="text"
+              required
+              minLength={2}
+              maxLength={200}
+              value={queryInput}
+              onChange={(e) => setQueryInput(e.target.value)}
+              placeholder={t("missingApis.submitPlaceholder")}
+              className="flex-1 min-h-[44px] rounded-xl border border-hairline bg-canvas px-4 text-sm text-ink"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="min-h-[44px] rounded-xl bg-cobalt px-5 py-2 text-sm font-semibold text-white hover:bg-cobalt-hover disabled:opacity-50"
+            >
+              {submitting
+                ? t("missingApis.submitting")
+                : t("missingApis.submitButton")}
+            </button>
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-canvas px-4 py-3 text-sm">
+            <p className="text-stone">{t("missingApis.signInToSubmit")}</p>
+            <Link
+              to="/auth"
+              state={{ from: "/missing-apis" }}
+              className="inline-flex min-h-[38px] items-center rounded-xl bg-cobalt px-4 py-1.5 text-xs font-semibold text-white hover:bg-cobalt-hover"
+            >
+              {t("nav.signIn")}
+            </Link>
+          </div>
+        )}
 
         <div
           role="tablist"

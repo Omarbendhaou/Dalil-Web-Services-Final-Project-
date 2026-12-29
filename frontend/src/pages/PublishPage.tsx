@@ -2,7 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { translateCategory, useTranslation } from "../i18n";
+import {
+  translateAuthMethod,
+  translateCategory,
+  translateEnvironment,
+  translateFormat,
+  translatePlatform,
+  useTranslation,
+} from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 import type {
   ApiEntry,
@@ -249,7 +256,7 @@ export function PublishPage() {
                   ]
                 ).map((fmt) => (
                   <option key={fmt} value={fmt}>
-                    {fmt}
+                    {translateFormat(t, fmt)}
                   </option>
                 ))}
               </select>
@@ -278,7 +285,7 @@ export function PublishPage() {
                   ]
                 ).map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {translateAuthMethod(t, m)}
                   </option>
                 ))}
               </select>
@@ -308,7 +315,7 @@ export function PublishPage() {
                   ]
                 ).map((p) => (
                   <option key={p} value={p}>
-                    {p}
+                    {translatePlatform(t, p)}
                   </option>
                 ))}
               </select>
@@ -332,7 +339,7 @@ export function PublishPage() {
                 {(meta?.environments ?? ["production", "sandbox", "both"]).map(
                   (env) => (
                     <option key={env} value={env}>
-                      {env}
+                      {translateEnvironment(t, env)}
                     </option>
                   )
                 )}

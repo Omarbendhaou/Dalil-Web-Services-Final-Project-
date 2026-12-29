@@ -350,6 +350,8 @@ describe("Dalil Frontend (Step 7)", () => {
       await screen.findByRole("heading", { name: "Tunisia National Open Data Portal (CKAN)" })
     ).toBeInTheDocument();
     expect(screen.getByText(/GET https:\/\/catalog\.data\.gov\.tn\/api\/3\/action\/package_list returned HTTP 200/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Live API verified").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("live_api_responded")).not.toBeInTheDocument();
 
     // Switch snippet tabs and copy
     await user.click(screen.getByRole("tab", { name: "Python (httpx)" }));
@@ -860,11 +862,13 @@ describe("Dalil Frontend (Step 7)", () => {
         name: /أخبرنا بما تريد بناءه في تونس/i,
       })
     ).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText("الحكومة والبيانات المفتوحة")).length
+    ).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("تصفية")).toBeInTheDocument();
     expect(screen.getByText("شبكة")).toBeInTheDocument();
-    expect(
-      screen.getAllByText("الحكومة والبيانات المفتوحة").length
-    ).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("option", { name: "الويب" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "الإنتاج" })).toBeInTheDocument();
 
     // Spanish
     await user.selectOptions(screen.getByLabelText("اللغة"), "es");
@@ -964,6 +968,139 @@ describe("Dalil Frontend (Step 7)", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(/You have not submitted any APIs yet/i)
+    ).toBeInTheDocument();
+  });
+
+  it("gates Missing-API requests behind sign-in", async () => {
+    const user = userEvent.setup();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url.startsWith("/api/v1/apis") && url.includes("q=nonexistent")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 12,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        if (url.startsWith("/api/v1/search-requests")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            page: 1,
+            page_size: 20,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        return mockJsonResponse({
+          items: [LIVE_API],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    // 1. Visitor cannot trigger "Request this API" without signing in
+    renderApp("/");
+    await user.type(await screen.findByRole("searchbox"), "nonexistent");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByRole("link", { name: "Sign in to request this API" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request this API" })).not.toBeInTheDocument();
+
+    // 2. Visitor on Missing-API board sees sign-in notice instead of submit form
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    await user.click(within(nav).getByRole("link", { name: "Missing APIs" }));
+    expect(
+      await screen.findByText("Sign in to submit or upvote missing Tunisian APIs.")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit Request" })).not.toBeInTheDocument();
+  });
+
+  it("localizes pending review banner across languages", async () => {
+    const user = userEvent.setup();
+    const ownerUser: User = {
+      id: "user-pending-owner",
+      email: "owner@dalil.tn",
+      full_name: "Owner",
+      role: "provider",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    const pendingApi: ApiEntry = {
+      ...LIVE_API,
+      id: "api-pending-banner",
+      owner_id: "user-pending-owner",
+      name: "Pending Review Banner API",
+      slug: "pending-review-banner-api",
+      status: "pending",
+    };
+    window.localStorage.setItem("dalil_access_token", "owner-tok");
+    window.localStorage.setItem("dalil_user", JSON.stringify(ownerUser));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/me") return mockJsonResponse(ownerUser);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url === "/api/v1/apis/pending-review-banner-api") return mockJsonResponse(pendingApi);
+        if (url.startsWith("/api/v1/apis/pending-review-banner-api/checks")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            check_count: 0,
+            latest_result_kind: null,
+            time_window: null,
+            uptime_pct: null,
+            avg_latency_ms: null,
+            github_repo: null,
+            github_activity: {},
+            page: 1,
+            page_size: 12,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        if (url.startsWith("/api/v1/apis/pending-review-banner-api/ratings")) {
+          return mockJsonResponse({
+            items: [],
+            total: 0,
+            rating_count: 0,
+            avg_rating: null,
+            page: 1,
+            page_size: 12,
+            total_pages: 0,
+            _links: {},
+          });
+        }
+        return mockJsonResponse({}, 404);
+      })
+    );
+
+    renderApp("/apis/pending-review-banner-api");
+    expect(
+      await screen.findByText(
+        "Moderation status: Pending — visible only to the owner and admins until approved."
+      )
+    ).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Language"), "ar");
+    expect(
+      await screen.findByText(
+        "حالة المراجعة: قيد الانتظار — مرئية للمالك والمشرفين فقط حتى تتم الموافقة."
+      )
     ).toBeInTheDocument();
   });
 });
