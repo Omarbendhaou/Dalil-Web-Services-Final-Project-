@@ -152,7 +152,10 @@ export async function tryRefreshSession(): Promise<boolean> {
       const resp = await fetch(`${API_BASE}/auth/refresh`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "Dalil-SPA",
+        },
         body: JSON.stringify(refreshToken ? { refresh_token: refreshToken } : {}),
       });
       if (!resp.ok) {

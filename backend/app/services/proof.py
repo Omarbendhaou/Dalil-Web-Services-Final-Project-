@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 import logging
 import time
+import uuid
 
 import httpx
 from sqlalchemy import desc, select
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.redis_client import try_acquire_distributed_lock
 from app.core.ssrf import ResolverFn, safe_fetch_public_https
 from app.db.session import SessionLocal
 from app.models.tables import ApiEntry, Check, User
@@ -430,13 +432,22 @@ async def run_scheduled_checks_once(
     return executed
 
 
+_SCHEDULER_LOCK_OWNER = uuid.uuid4().hex
+
+
 async def proof_scheduler_loop(interval_seconds: int) -> None:
-    """Periodic background loop running scheduled Proof checks."""
+    """Periodic background loop running scheduled Proof checks (single-runner locked when Redis is set)."""
     sleep_seconds = max(30, min(interval_seconds, 3600))
+    lock_ttl = max(25, sleep_seconds - 5)
     while True:
         try:
-            with SessionLocal() as db:
-                await run_scheduled_checks_once(db)
+            if try_acquire_distributed_lock(
+                "dalil:scheduler:proof_loop",
+                ttl_seconds=lock_ttl,
+                owner_id=_SCHEDULER_LOCK_OWNER,
+            ):
+                with SessionLocal() as db:
+                    await run_scheduled_checks_once(db)
         except asyncio.CancelledError:
             raise
         except Exception as exc:

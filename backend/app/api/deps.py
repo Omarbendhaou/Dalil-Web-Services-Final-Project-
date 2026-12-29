@@ -7,6 +7,7 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import decode_token
 from app.db.session import get_db
@@ -76,8 +77,10 @@ def get_current_user(
     return user
 
 
-def require_roles(*allowed_roles: str) -> Callable:
-    """Dependency enforcing that the authenticated user holds one of allowed_roles."""
+def require_roles(
+    *allowed_roles: str, require_verified_email: bool = False
+) -> Callable:
+    """Dependency enforcing role membership and optional email verification on writes."""
 
     def dependency(current_user: User = Depends(get_current_user)) -> User:
         if current_user.role not in allowed_roles:
@@ -86,6 +89,16 @@ def require_roles(*allowed_roles: str) -> Callable:
                 code="insufficient_permissions",
                 message="You do not have permission to perform this action.",
                 details={"required_roles": list(allowed_roles), "current_role": current_user.role},
+            )
+        if (
+            require_verified_email
+            and get_settings().REQUIRE_VERIFIED_EMAIL_FOR_WRITES
+            and not current_user.email_verified
+        ):
+            raise AppError(
+                status_code=403,
+                code="email_verification_required",
+                message="Please verify your email address before performing this action.",
             )
         return current_user
 

@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.redis_client import claim_single_use_jti, get_optional_redis_client
 from app.core.ssrf import ResolverFn, _build_pinned_transport, default_resolve_host_ips, is_public_ip
 from app.models.tables import User
 
@@ -61,34 +62,9 @@ class OAuthStateStore:
         self._max_jtis = max_jtis
         self._consumed_jtis: dict[str, float] = {}
         self._lock = Lock()
-        self._redis_url: str | None = None
-        self._redis_client = None
 
     def _get_redis(self):
-        url = get_settings().REDIS_URL.strip()
-        if not url:
-            return None
-        if self._redis_client is not None and self._redis_url == url:
-            return self._redis_client
-        try:
-            import redis
-
-            self._redis_client = redis.Redis.from_url(
-                url, decode_responses=True, socket_timeout=1.5
-            )
-            self._redis_url = url
-            return self._redis_client
-        except Exception as exc:
-            logging.getLogger(__name__).warning("Redis JTI store unavailable: %s", exc)
-            return None
-
-    def _purge_expired_locked(self, now_ts: float) -> None:
-        expired = [k for k, exp_ts in self._consumed_jtis.items() if exp_ts <= now_ts]
-        for k in expired:
-            del self._consumed_jtis[k]
-        while len(self._consumed_jtis) >= self._max_jtis:
-            oldest_key = next(iter(self._consumed_jtis))
-            del self._consumed_jtis[oldest_key]
+        return get_optional_redis_client()
 
     def create(
         self,
@@ -151,43 +127,20 @@ class OAuthStateStore:
 
         jti = str(payload.get("jti") or "")
         exp_ts = float(payload.get("exp") or 0)
-        now_ts = time.time()
-        ttl_remaining = max(1, int(exp_ts - now_ts))
-        redis_client = self._get_redis()
-        if redis_client is not None and jti:
-            try:
-                inserted = redis_client.set(
-                    f"dalil:oauth:jti:{jti}", "1", nx=True, ex=ttl_remaining
-                )
-                if not inserted:
-                    raise AppError(
-                        status_code=400,
-                        code="invalid_or_expired_oauth_state",
-                        message="OAuth state parameter is invalid, expired, or already used.",
-                    )
-                return PendingOAuthState(
-                    provider=provider,
-                    code_verifier=str(payload.get("code_verifier") or ""),
-                    nonce=str(payload.get("nonce") or ""),
-                    redirect_uri=str(payload.get("redirect_uri") or ""),
-                    expires_at=exp_ts,
-                )
-            except AppError:
-                raise
-            except Exception as exc:
-                logging.getLogger(__name__).warning(
-                    "Redis OAuth replay check failed; falling back to local memory: %s", exc
-                )
-
-        with self._lock:
-            self._purge_expired_locked(now_ts)
-            if not jti or jti in self._consumed_jtis:
-                raise AppError(
-                    status_code=400,
-                    code="invalid_or_expired_oauth_state",
-                    message="OAuth state parameter is invalid, expired, or already used.",
-                )
-            self._consumed_jtis[jti] = exp_ts
+        if not claim_single_use_jti(
+            redis_prefix="dalil:oauth:jti",
+            jti=jti,
+            exp_ts=exp_ts,
+            local_store=self._consumed_jtis,
+            lock=self._lock,
+            max_entries=self._max_jtis,
+            redis_client=self._get_redis(),
+        ):
+            raise AppError(
+                status_code=400,
+                code="invalid_or_expired_oauth_state",
+                message="OAuth state parameter is invalid, expired, or already used.",
+            )
 
         return PendingOAuthState(
             provider=provider,

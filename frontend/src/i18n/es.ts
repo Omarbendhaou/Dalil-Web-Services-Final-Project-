@@ -19,6 +19,7 @@ export const esMessages: MessageCatalog = {
     signOut: "Cerrar sesión",
     signedInAs: "Conectado como",
     languageLabel: "Idioma",
+    openApiDocs: "Documentación OpenAPI",
   },
   catalog: {
     heading: "Encuentra APIs tunecinas verificadas en menos de un minuto",
@@ -209,6 +210,8 @@ export const esMessages: MessageCatalog = {
       "Contraseña actualizada correctamente. Ya puedes iniciar sesión.",
     emailVerifiedSuccess: "Correo electrónico verificado correctamente.",
     backToSignIn: "Volver a iniciar sesión",
+    alreadySignedInTitle: "Has iniciado sesión como {{email}}",
+    alreadySignedInBody: "Tu sesión de Dalil está activa. Vuelve al catálogo o gestiona tus envíos.",
   },
   publish: {
     title: "Publicar una API tunecina",

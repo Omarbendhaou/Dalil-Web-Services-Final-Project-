@@ -19,6 +19,7 @@ export const arMessages: MessageCatalog = {
     signOut: "تسجيل الخروج",
     signedInAs: "مسجل الدخول باسم",
     languageLabel: "اللغة",
+    openApiDocs: "وثائق OpenAPI",
   },
   catalog: {
     heading: "اعثر على واجهات برمجة تونسية موثقة في أقل من دقيقة",
@@ -206,6 +207,8 @@ export const arMessages: MessageCatalog = {
       "تم تحديث كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.",
     emailVerifiedSuccess: "تم التحقق من البريد الإلكتروني بنجاح.",
     backToSignIn: "العودة لتسجيل الدخول",
+    alreadySignedInTitle: "أنت مسجل الدخول باسم {{email}}",
+    alreadySignedInBody: "جلستك في دليل نشطة. يمكنك العودة إلى الدليل أو إدارة إضافاتك.",
   },
   publish: {
     title: "نشر واجهة برمجة تونسية",

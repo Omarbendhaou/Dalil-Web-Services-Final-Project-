@@ -11,6 +11,7 @@ from fastapi import Request
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.redis_client import get_optional_redis_client
 
 logger = logging.getLogger(__name__)
 
@@ -23,26 +24,9 @@ class SlidingWindowRateLimiter:
         self._lock = Lock()
         self._last_sweep = 0.0
         self._max_buckets = max_buckets
-        self._redis_url: str | None = None
-        self._redis_client = None
 
     def _get_redis(self):
-        url = get_settings().REDIS_URL.strip()
-        if not url:
-            return None
-        if self._redis_client is not None and self._redis_url == url:
-            return self._redis_client
-        try:
-            import redis
-
-            self._redis_client = redis.Redis.from_url(
-                url, decode_responses=True, socket_timeout=1.5
-            )
-            self._redis_url = url
-            return self._redis_client
-        except Exception as exc:
-            logger.warning("Redis rate limiter unavailable; using local memory: %s", exc)
-            return None
+        return get_optional_redis_client()
 
     def _sweep_expired_locked(self, now: float, window_seconds: int) -> None:
         if now - self._last_sweep < max(30, window_seconds) and len(self._events) < self._max_buckets:

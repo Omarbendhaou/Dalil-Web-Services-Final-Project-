@@ -776,3 +776,28 @@ Implement items 1 through 5 from the `19.0 / 20` strict evaluation:
 ### Tests & Verification
 - `backend\.venv\Scripts\python.exe -m pytest -v`: **65 passed in 83.26s** (`0` failures, `0` skipped).
 - `npm test` (`frontend/`): **14 passed (14)** (`vitest v5.1.2` in `41.91s`); `tsc -b && vite build` succeeded in `17.17s`.
+
+
+---
+
+## Session 30 — 2026-12-29 — Fourth-Pass Polish (`render.yaml` Cross-Site Cookies, Single-Use Action Tokens, Verified-Write Flag, Redis Compose + Scheduler Lock, Auth UX & Footer)
+
+### Request
+Fix all 5 items raised in the `19.3 / 20` strict evaluation (`fix those`).
+
+### Actions Taken
+1. **Shared Redis Helper, Single-Use Action Tokens & Scheduler Lock (`backend/app/core/redis_client.py`, `security.py`, `oauth.py`, `rate_limit.py`, `proof.py`):**
+   - Extracted `get_optional_redis_client`, `claim_single_use_jti`, and `try_acquire_distributed_lock` into `backend/app/core/redis_client.py` to remove duplicated Redis initialization/JTI eviction code across `rate_limit.py`, `oauth.py`, `security.py`, and `proof.py`.
+   - Added `ActionTokenReplayStore` (`action_token_store`) + `consume=True` in `decode_action_token`, updated `confirm_email_verification` to validate `user.email` + single-use `jti` (without invalidating pending links when session refresh rotates `token_version`), and added a Redis NX lock in `proof_scheduler_loop`.
+2. **Render Cross-Site Cookie Fix, CSRF Custom Header & Optional Verified-Write Gate (`config.py`, `auth.py`, `deps.py`, `apis.py`, `search_requests.py`, `main.py`, `render.yaml`, `.env.example`, `apiClient.ts`):**
+   - Added `COOKIE_SAMESITE` (`lax` default; `none` with `Secure` in `render.yaml` alongside `FRONTEND_BASE_URL: https://dalil-web.onrender.com`, `REDIS_URL`, and `SMTP_*` keys).
+   - Required matching `Origin`/`Referer` OR `X-Requested-With` header (`Dalil-SPA` sent by `tryRefreshSession` and allowed in CORS) for cookie-only `/auth/refresh` in `production`.
+   - Added `REQUIRE_VERIFIED_EMAIL_FOR_WRITES` (`false` default so local/Docker workflows without SMTP stay usable; `403 email_verification_required` on write routes when `true`).
+3. **Docker Compose Redis Service, Nginx/Vite `/docs` Proxy, Auth Signed-In View & Footer Links (`docker-compose.yml`, `nginx.conf`, `vite.config.ts`, `AuthPage.tsx`, `MySubmissionsPage.tsx`, `App.tsx`, `i18n/*`):**
+   - Added `redis:7-alpine` (`healthcheck`) and wired `REDIS_URL`, `FRONTEND_BASE_URL`, `COOKIE_SAMESITE`, `REQUIRE_VERIFIED_EMAIL_FOR_WRITES`, and `SMTP_*` into `docker-compose.yml`.
+   - Added `/docs` and `/openapi.json` proxy blocks to `nginx.conf` & `vite.config.ts`, accessible footer links (`/missing-apis`, `/docs`) in `App.tsx`, signed-in card in `AuthPage.tsx`, and `user.oauth_provider === "local"` guard on verification badge/resend in `MySubmissionsPage.tsx` across all 5 languages.
+
+### Tests & Verification
+- `backend\.venv\Scripts\python.exe -m pytest -v`: **66 passed in 49.76s** (`0` failures, `0` warnings).
+- `npm test` (`frontend/`): **14 passed (14)** (`vitest v5.1.2` in `25.19s`); `tsc -b && vite build` succeeded in `8.89s`.
+- Live Docker Compose verification (`docker compose -p dalil-smoke ... up --build -d` with PostgreSQL 16 + Redis 7 + FastAPI + Nginx on isolated ports `18000`/`15173`): `redis-cli ping` returned `PONG`, Alembic confirmed `0007_user_email_verified (head)` on `PostgresqlImpl`, `/api/v1/health` returned `{"status":"ok","database":"connected"}`, `/docs` returned `200`, and `/api/v1/apis` returned `SEEDED_APIS=11`.

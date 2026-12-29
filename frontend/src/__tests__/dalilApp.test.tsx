@@ -1576,10 +1576,11 @@ describe("Dalil Frontend (Step 7)", () => {
       })
     );
 
-    // 1. Unknown route renders 404 fallback
+    // 1. Unknown route renders 404 fallback + discoverable OpenAPI Docs footer link
     const { unmount } = renderApp("/route-that-does-not-exist");
     expect(await screen.findByText("Page not found")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to catalog" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "OpenAPI Docs" })).toHaveAttribute("href", "/docs");
     unmount();
 
     // 2. AuthPage forgot-password + login never leaks tokens into localStorage
@@ -1615,6 +1616,13 @@ describe("Dalil Frontend (Step 7)", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("page2-dev@dalil.tn")).toBeInTheDocument();
     authRender.unmount();
+
+    // 2b. Visiting /auth while signed in renders active session card
+    const signedInAuth = renderApp("/auth");
+    expect(
+      await screen.findByText("You are signed in as admin-p@dalil.tn")
+    ).toBeInTheDocument();
+    signedInAuth.unmount();
 
     // 3. OAuthCallbackPage under React StrictMode submits callback only once
     render(

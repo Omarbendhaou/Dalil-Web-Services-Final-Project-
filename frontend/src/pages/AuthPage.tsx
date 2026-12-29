@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
 import { useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 
 export function AuthPage() {
-  const { login, register, refreshUser } = useAuth();
+  const { user, login, register, refreshUser } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -109,8 +109,31 @@ export function AuthPage() {
 
   return (
     <div className="mx-auto max-w-md rounded-3xl border border-hairline bg-surface p-6 shadow-sm sm:p-8">
-      <h1 className="text-2xl font-bold text-ink">{t("auth.title")}</h1>
-      <p className="mt-2 text-sm text-stone">{t("auth.subtitle")}</p>
+      {user && !verifyToken && !resetToken ? (
+        <div className="space-y-4 text-center">
+          <h1 className="text-xl font-bold text-ink">
+            {t("auth.alreadySignedInTitle", { email: user.email })}
+          </h1>
+          <p className="text-sm text-stone">{t("auth.alreadySignedInBody")}</p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link
+              to="/"
+              className="inline-flex min-h-[40px] items-center rounded-xl bg-cobalt px-4 py-2 text-xs font-semibold text-white hover:bg-cobalt-hover"
+            >
+              {t("detail.backToCatalog")}
+            </Link>
+            <Link
+              to="/my-submissions"
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-hairline bg-canvas px-4 py-2 text-xs font-semibold text-ink hover:bg-hairline/40"
+            >
+              {t("nav.mySubmissions")}
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <h1 className="text-2xl font-bold text-ink">{t("auth.title")}</h1>
+          <p className="mt-2 text-sm text-stone">{t("auth.subtitle")}</p>
 
       <div
         role="tablist"
@@ -308,6 +331,8 @@ export function AuthPage() {
           </button>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

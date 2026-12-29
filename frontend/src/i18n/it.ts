@@ -19,6 +19,7 @@ export const itMessages: MessageCatalog = {
     signOut: "Esci",
     signedInAs: "Accesso effettuato come",
     languageLabel: "Lingua",
+    openApiDocs: "Documentazione OpenAPI",
   },
   catalog: {
     heading: "Trova API tunisine verificate in meno di un minuto",
@@ -209,6 +210,8 @@ export const itMessages: MessageCatalog = {
       "Password aggiornata con successo. Ora puoi accedere.",
     emailVerifiedSuccess: "Indirizzo email verificato con successo.",
     backToSignIn: "Torna all'accesso",
+    alreadySignedInTitle: "Accesso effettuato come {{email}}",
+    alreadySignedInBody: "La tua sessione Dalil è attiva. Torna al catalogo o gestisci le tue proposte.",
   },
   publish: {
     title: "Pubblica un'API tunisina",

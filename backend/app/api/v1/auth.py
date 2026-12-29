@@ -53,11 +53,20 @@ def _serialize_user(user: User) -> dict:
     return data
 
 
+def _cookie_security_flags(settings) -> tuple[bool, str]:
+    samesite = settings.COOKIE_SAMESITE.lower()
+    if samesite not in ("lax", "strict", "none"):
+        samesite = "lax"
+    secure = settings.APP_ENV.lower() == "production" or samesite == "none"
+    return secure, samesite
+
+
 def _build_token_json(user: User, status_code: int = status.HTTP_200_OK) -> JSONResponse:
     settings = get_settings()
     access_token, expires_in = create_access_token(user.id, user.role)
     refresh_token = create_refresh_token(user.id, user.token_version)
     prefix = settings.API_V1_PREFIX
+    cookie_secure, cookie_samesite = _cookie_security_flags(settings)
     body = {
         "access_token": access_token,
         "refresh_token": refresh_token,
@@ -76,8 +85,8 @@ def _build_token_json(user: User, status_code: int = status.HTTP_200_OK) -> JSON
         value=refresh_token,
         max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
         httponly=True,
-        secure=(settings.APP_ENV.lower() == "production"),
-        samesite="lax",
+        secure=cookie_secure,
+        samesite=cookie_samesite,
         path=f"{prefix}/auth",
     )
     return resp
@@ -163,6 +172,15 @@ def _verify_cookie_csrf_origin(request: Request) -> None:
             if parsed_ref.scheme and parsed_ref.netloc:
                 raw_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
     if not raw_origin:
+        if (
+            settings.APP_ENV.lower() == "production"
+            and not (request.headers.get("x-requested-with") or "").strip()
+        ):
+            raise AppError(
+                status_code=403,
+                code="csrf_origin_mismatch",
+                message="Cross-site refresh requires an allowed Origin or X-Requested-With header.",
+            )
         return
 
     allowed = set(settings.cors_origins_list)
@@ -244,8 +262,15 @@ def logout(
     """Increment token_version so any existing refresh tokens are rejected."""
     current_user.token_version += 1
     db.commit()
+    settings = get_settings()
+    cookie_secure, cookie_samesite = _cookie_security_flags(settings)
     resp = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
-    resp.delete_cookie(key=_REFRESH_COOKIE_NAME, path=f"{get_settings().API_V1_PREFIX}/auth")
+    resp.delete_cookie(
+        key=_REFRESH_COOKIE_NAME,
+        path=f"{settings.API_V1_PREFIX}/auth",
+        secure=cookie_secure,
+        samesite=cookie_samesite,
+    )
     return resp
 
 
@@ -352,8 +377,15 @@ def delete_me(
 
     db.delete(current_user)
     db.commit()
+    settings = get_settings()
+    cookie_secure, cookie_samesite = _cookie_security_flags(settings)
     resp = Response(status_code=status.HTTP_204_NO_CONTENT, headers=_NO_STORE_HEADERS)
-    resp.delete_cookie(key=_REFRESH_COOKIE_NAME, path=f"{get_settings().API_V1_PREFIX}/auth")
+    resp.delete_cookie(
+        key=_REFRESH_COOKIE_NAME,
+        path=f"{settings.API_V1_PREFIX}/auth",
+        secure=cookie_secure,
+        samesite=cookie_samesite,
+    )
     return resp
 
 
@@ -394,15 +426,17 @@ def confirm_email_verification(
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Mark a user's email_verified=True after validating the signed email_verify token."""
-    claims = decode_action_token(payload.token, expected_purpose="email_verify")
+    claims = decode_action_token(
+        payload.token, expected_purpose="email_verify", consume=True
+    )
     try:
         user_id = uuid.UUID(str(claims["sub"]))
-        token_ver = int(claims.get("ver", -1))
+        token_email = str(claims.get("email") or "")
     except (KeyError, TypeError, ValueError) as exc:
         raise AppError(status_code=401, code="invalid_token", message="Malformed token.") from exc
 
     user = db.get(User, user_id)
-    if user is None or not user.is_active or user.token_version != token_ver:
+    if user is None or not user.is_active or user.email != token_email:
         raise AppError(
             status_code=401,
             code="invalid_or_expired_token",
@@ -451,7 +485,9 @@ def confirm_password_reset(
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Verify reset token, set Argon2id password, and increment token_version to prevent replay."""
-    claims = decode_action_token(payload.token, expected_purpose="password_reset")
+    claims = decode_action_token(
+        payload.token, expected_purpose="password_reset", consume=True
+    )
     try:
         user_id = uuid.UUID(str(claims["sub"]))
         token_ver = int(claims.get("ver", -1))

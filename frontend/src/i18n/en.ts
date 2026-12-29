@@ -17,6 +17,7 @@ export const enMessages = {
     signOut: "Sign Out",
     signedInAs: "Signed in as",
     languageLabel: "Language",
+    openApiDocs: "OpenAPI Docs",
   },
   catalog: {
     heading: "Find verified Tunisian APIs in under a minute",
@@ -208,6 +209,8 @@ export const enMessages = {
       "Password updated successfully. You can now sign in with your new password.",
     emailVerifiedSuccess: "Email address verified successfully.",
     backToSignIn: "Back to Sign In",
+    alreadySignedInTitle: "You are signed in as {{email}}",
+    alreadySignedInBody: "Your Dalil session is active. Head back to the catalog or manage your submissions.",
   },
   publish: {
     title: "Publish a Tunisian API",

@@ -308,47 +308,49 @@ export function MySubmissionsPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                user.email_verified
-                  ? "border-emeraldProof/30 bg-emeraldProof-soft text-emeraldProof"
-                  : "border-saffron/30 bg-saffron-soft text-saffron"
-              }`}
-            >
-              {user.email_verified
-                ? t("submissions.emailVerifiedBadge")
-                : t("submissions.emailUnverifiedBadge")}
-            </span>
-            {!user.email_verified && (
-              <button
-                type="button"
-                disabled={verifyBusy}
-                onClick={async () => {
-                  setVerifyBusy(true);
-                  setVerifyError(null);
-                  setVerifyNotice(null);
-                  try {
-                    await dalilApi.requestEmailVerification();
-                    setVerifyNotice(t("submissions.verificationSentNotice"));
-                  } catch (err) {
-                    setVerifyError(
-                      err instanceof ApiRequestError
-                        ? err.message
-                        : t("errors.unexpected")
-                    );
-                  } finally {
-                    setVerifyBusy(false);
-                  }
-                }}
-                className="min-h-[34px] rounded-xl border border-cobalt/30 bg-cobalt-soft px-3 py-1 text-xs font-semibold text-cobalt hover:bg-cobalt hover:text-white disabled:opacity-50"
+          {user.oauth_provider === "local" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                  user.email_verified
+                    ? "border-emeraldProof/30 bg-emeraldProof-soft text-emeraldProof"
+                    : "border-saffron/30 bg-saffron-soft text-saffron"
+                }`}
               >
-                {verifyBusy
-                  ? t("submissions.sendingVerification")
-                  : t("submissions.resendVerificationButton")}
-              </button>
-            )}
-          </div>
+                {user.email_verified
+                  ? t("submissions.emailVerifiedBadge")
+                  : t("submissions.emailUnverifiedBadge")}
+              </span>
+              {!user.email_verified && (
+                <button
+                  type="button"
+                  disabled={verifyBusy}
+                  onClick={async () => {
+                    setVerifyBusy(true);
+                    setVerifyError(null);
+                    setVerifyNotice(null);
+                    try {
+                      await dalilApi.requestEmailVerification();
+                      setVerifyNotice(t("submissions.verificationSentNotice"));
+                    } catch (err) {
+                      setVerifyError(
+                        err instanceof ApiRequestError
+                          ? err.message
+                          : t("errors.unexpected")
+                      );
+                    } finally {
+                      setVerifyBusy(false);
+                    }
+                  }}
+                  className="min-h-[34px] rounded-xl border border-cobalt/30 bg-cobalt-soft px-3 py-1 text-xs font-semibold text-cobalt hover:bg-cobalt hover:text-white disabled:opacity-50"
+                >
+                  {verifyBusy
+                    ? t("submissions.sendingVerification")
+                    : t("submissions.resendVerificationButton")}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {verifyError && <ErrorBanner message={verifyError} />}

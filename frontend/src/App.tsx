@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AiSidePanel, type AiPanelTab } from "./components/AiSidePanel";
 import { Header } from "./components/Header";
 import { NotFoundState } from "./components/StateBlocks";
@@ -48,12 +48,25 @@ export function AppRoutes() {
         initialTab={aiTab}
         onClose={() => setAiOpen(false)}
       />
-      <footer className="border-t border-hairline bg-surface py-5 text-center text-xs text-stone">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <footer className="border-t border-hairline bg-surface py-5 text-xs text-stone">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 text-center sm:flex-row sm:px-6 sm:text-start lg:px-8">
           <span>
             {t("brand.name")} ({t("brand.arabic")}) — IT325 Web Services ·{" "}
             {t("brand.promise")}
           </span>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-semibold">
+            <Link to="/missing-apis" className="text-ink hover:text-cobalt hover:underline">
+              {t("nav.missingApis")}
+            </Link>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-ink hover:text-cobalt hover:underline"
+            >
+              {t("nav.openApiDocs")}
+            </a>
+          </div>
         </div>
       </footer>
     </div>

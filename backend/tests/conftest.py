@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limiter
+from app.core.security import action_token_store
 from app.db.session import get_db
 from app.main import app
 
@@ -24,8 +25,10 @@ def reset_rate_limiter() -> Generator[None, None, None]:
     """Ensure rate-limiter buckets and settings cache start clean for every test."""
     get_settings.cache_clear()
     rate_limiter.reset()
+    action_token_store.reset()
     yield
     rate_limiter.reset()
+    action_token_store.reset()
     get_settings.cache_clear()
 
 

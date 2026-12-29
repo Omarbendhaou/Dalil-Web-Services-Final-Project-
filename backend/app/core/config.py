@@ -78,6 +78,8 @@ class Settings(BaseSettings):
     MCP_ALLOWED_HOSTS: str = ""
     REDIS_URL: str = ""
     FRONTEND_BASE_URL: str = "http://localhost:5173"
+    COOKIE_SAMESITE: str = "lax"
+    REQUIRE_VERIFIED_EMAIL_FOR_WRITES: bool = False
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
@@ -85,6 +87,14 @@ class Settings(BaseSettings):
     SMTP_FROM: str = "no-reply@dalil.tn"
     SMTP_USE_TLS: bool = True
     EMAIL_OUTBOX_PATH: str = "logs/email_outbox.jsonl"
+
+    @field_validator("COOKIE_SAMESITE", mode="before")
+    @classmethod
+    def _validate_cookie_samesite(cls, value: object) -> str:
+        normalized = str(value or "lax").strip().lower()
+        if normalized not in ("lax", "strict", "none"):
+            return "lax"
+        return normalized
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

@@ -431,7 +431,7 @@ def list_apis(
 )
 def publish_api(
     payload: ApiCreateRequest,
-    current_user: User = Depends(require_roles("provider", "admin")),
+    current_user: User = Depends(require_roles("provider", "admin", require_verified_email=True)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Submit a Tunisian API to Dalil with SSRF-validated HTTPS URLs and pending status."""
@@ -714,7 +714,7 @@ def list_api_ratings(
 def create_api_rating(
     slug: str,
     payload: RatingCreateRequest,
-    current_user: User = Depends(require_roles("provider", "admin")),
+    current_user: User = Depends(require_roles("provider", "admin", require_verified_email=True)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Create a user's single rating on an approved API and update avg_rating."""

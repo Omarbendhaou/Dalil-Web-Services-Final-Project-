@@ -487,6 +487,13 @@ def test_email_verification_and_single_use_password_reset(
         assert confirmed.status_code == 200
         assert confirmed.json()["email_verified"] is True
 
+        # Replaying an already-used email verification token must be rejected
+        replay_verify = client.post(
+            "/api/v1/auth/verify-email/confirm",
+            json={"token": verify_token},
+        )
+        assert replay_verify.status_code == 401
+
         # Resend endpoint stays 202 and doesn't leak token in response
         resend = client.post(
             "/api/v1/auth/verify-email/request",
@@ -650,3 +657,84 @@ def test_sliding_window_rate_limiter_uses_redis_when_configured(
         limiter.check("login", "10.20.30.40", max_requests=2, window_seconds=60)
     assert exc_info.value.status_code == 429
     assert exc_info.value.code == "rate_limit_exceeded"
+
+
+def test_cookie_samesite_none_production_csrf_and_verified_email_gate(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify SameSite=None+Secure cookies, production CSRF header gate, verified-write gate, and scheduler lock."""
+    from app.core.redis_client import try_acquire_distributed_lock
+    from app.services.mailer import set_test_mail_sink
+
+    sent: list[dict] = []
+    set_test_mail_sink(sent.append)
+    try:
+        monkeypatch.setenv("APP_ENV", "production")
+        monkeypatch.setenv("COOKIE_SAMESITE", "none")
+        monkeypatch.setenv("REQUIRE_VERIFIED_EMAIL_FOR_WRITES", "true")
+        get_settings.cache_clear()
+
+        reg = _register(client, "prod-user@dalil.tn", "ProdPass1122")
+        assert reg.status_code == 201
+        set_cookie_hdr = reg.headers.get("set-cookie", "").lower()
+        assert "samesite=none" in set_cookie_hdr
+        assert "secure" in set_cookie_hdr
+
+        access_tok = reg.json()["access_token"]
+        # Unverified user blocked from write endpoints when REQUIRE_VERIFIED_EMAIL_FOR_WRITES=true
+        blocked_write = client.post(
+            "/api/v1/search-requests",
+            headers={"Authorization": f"Bearer {access_tok}"},
+            json={"query_text": "tunisia electricity api"},
+        )
+        assert blocked_write.status_code == 403
+        assert blocked_write.json()["error"]["code"] == "email_verification_required"
+
+        # Cookie-only refresh in production without Origin or X-Requested-With is blocked
+        refresh_tok = reg.json()["refresh_token"]
+        client.cookies.set("dalil_refresh_token", refresh_tok)
+        csrf_blocked = client.post("/api/v1/auth/refresh")
+        assert csrf_blocked.status_code == 403
+
+        # With X-Requested-With custom header (CORS-preflighted), cookie refresh succeeds
+        csrf_ok = client.post(
+            "/api/v1/auth/refresh",
+            headers={"X-Requested-With": "Dalil-SPA"},
+        )
+        assert csrf_ok.status_code == 200
+        client.cookies.clear()
+
+        # Confirming email verification unlocks writes
+        assert len(sent) == 1
+        assert (
+            client.post(
+                "/api/v1/auth/verify-email/confirm",
+                json={"token": sent[0]["token"]},
+            ).status_code
+            == 200
+        )
+        allowed_write = client.post(
+            "/api/v1/search-requests",
+            headers={"Authorization": f"Bearer {access_tok}"},
+            json={"query_text": "tunisia electricity api"},
+        )
+        assert allowed_write.status_code == 201
+
+        # Distributed lock helper respects Redis NX return value
+        class FakeLockRedis:
+            def __init__(self) -> None:
+                self.held: set[str] = set()
+
+            def set(self, key: str, _val: str, nx: bool = False, ex: int = 0) -> bool:
+                if nx and key in self.held:
+                    return False
+                self.held.add(key)
+                return True
+
+        fake_lock = FakeLockRedis()
+        monkeypatch.setattr("app.core.redis_client.get_optional_redis_client", lambda: fake_lock)
+        assert try_acquire_distributed_lock("dalil:scheduler:test", 30, "w1") is True
+        assert try_acquire_distributed_lock("dalil:scheduler:test", 30, "w2") is False
+    finally:
+        set_test_mail_sink(None)
+        get_settings.cache_clear()

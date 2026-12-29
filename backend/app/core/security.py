@@ -1,6 +1,7 @@
 """Password hashing (Argon2id) and short-lived JWT access/refresh tokens."""
 
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 from typing import Any
 import uuid
 
@@ -11,6 +12,7 @@ from jwt import ExpiredSignatureError, InvalidTokenError
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.redis_client import claim_single_use_jti
 
 _password_hasher = PasswordHasher()
 # Precomputed valid Argon2id hash used to keep login timing uniform on unknown emails.
@@ -155,6 +157,44 @@ def create_action_token(
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm="HS256")
 
 
-def decode_action_token(token: str, expected_purpose: str) -> dict[str, Any]:
-    """Decode and validate a single-use email_verify or password_reset token."""
-    return decode_token(token, expected_type=expected_purpose)
+class ActionTokenReplayStore:
+    """Single-use JTI tracking for email verification and password reset tokens."""
+
+    def __init__(self, max_jtis: int = 50_000) -> None:
+        self._max_jtis = max_jtis
+        self._consumed_jtis: dict[str, float] = {}
+        self._lock = Lock()
+
+    def claim(self, jti: str, exp_ts: float) -> bool:
+        return claim_single_use_jti(
+            redis_prefix="dalil:action:jti",
+            jti=jti,
+            exp_ts=exp_ts,
+            local_store=self._consumed_jtis,
+            lock=self._lock,
+            max_entries=self._max_jtis,
+        )
+
+    def reset(self) -> None:
+        with self._lock:
+            self._consumed_jtis.clear()
+
+
+action_token_store = ActionTokenReplayStore()
+
+
+def decode_action_token(
+    token: str, expected_purpose: str, *, consume: bool = False
+) -> dict[str, Any]:
+    """Decode (and optionally mark consumed) a single-use email_verify or password_reset token."""
+    payload = decode_token(token, expected_type=expected_purpose)
+    if consume:
+        jti = str(payload.get("jti") or "")
+        exp_ts = float(payload.get("exp") or 0)
+        if not action_token_store.claim(jti, exp_ts):
+            raise AppError(
+                status_code=401,
+                code="invalid_or_expired_token",
+                message="Action token has already been used.",
+            )
+    return payload

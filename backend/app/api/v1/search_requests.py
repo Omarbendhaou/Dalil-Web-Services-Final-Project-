@@ -123,7 +123,7 @@ def list_search_requests(
 )
 def create_or_bump_search_request(
     payload: SearchRequestCreate,
-    current_user: User = Depends(require_roles("provider", "admin")),
+    current_user: User = Depends(require_roles("provider", "admin", require_verified_email=True)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Create a missing-API entry or add the signed-in user's single vote if query already exists."""
@@ -169,7 +169,7 @@ def create_or_bump_search_request(
 )
 def vote_search_request(
     request_id: uuid.UUID,
-    current_user: User = Depends(require_roles("provider", "admin")),
+    current_user: User = Depends(require_roles("provider", "admin", require_verified_email=True)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     """Add one vote from the signed-in user to a missing-API request."""
