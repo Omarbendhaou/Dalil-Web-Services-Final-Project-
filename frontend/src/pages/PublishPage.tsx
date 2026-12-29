@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { useTranslation } from "../i18n";
+import { translateCategory, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 import type {
   ApiEntry,
@@ -90,7 +90,7 @@ export function PublishPage() {
     setCreatedApi(null);
 
     if (trimmedLength < 150) {
-      setError("Description must be at least 150 non-whitespace characters.");
+      setError(t("publish.shortDescriptionError"));
       return;
     }
 
@@ -199,7 +199,7 @@ export function PublishPage() {
               >
                 {(meta?.categories ?? FALLBACK_CATEGORIES).map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {translateCategory(t, cat)}
                   </option>
                 ))}
               </select>

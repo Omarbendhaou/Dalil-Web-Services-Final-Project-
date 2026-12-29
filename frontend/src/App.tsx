@@ -9,6 +9,7 @@ import { ApiDetailPage } from "./pages/ApiDetailPage";
 import { AuthPage } from "./pages/AuthPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { MissingApisPage } from "./pages/MissingApisPage";
+import { MySubmissionsPage } from "./pages/MySubmissionsPage";
 import { OAuthCallbackPage } from "./pages/OAuthCallbackPage";
 import { PublishPage } from "./pages/PublishPage";
 
@@ -36,6 +37,7 @@ export function AppRoutes() {
           <Route path="/auth" element={<AuthPage />} />
           <Route path="/auth/callback/:provider" element={<OAuthCallbackPage />} />
           <Route path="/publish" element={<PublishPage />} />
+          <Route path="/my-submissions" element={<MySubmissionsPage />} />
           <Route path="/admin" element={<AdminPage />} />
         </Routes>
       </main>

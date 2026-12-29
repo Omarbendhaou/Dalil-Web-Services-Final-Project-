@@ -7,9 +7,10 @@ import {
   Pencil,
   RefreshCw,
   Star,
+  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { DebugAssistantCard } from "../components/DebugAssistantCard";
 import { McpSetupCard } from "../components/McpSetupCard";
 import { ProofBadge } from "../components/ProofBadge";
@@ -18,7 +19,7 @@ import { RestDoctorCard } from "../components/RestDoctorCard";
 import { SnippetBox } from "../components/SnippetBox";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { useTranslation } from "../i18n";
+import { translateCategory, translateStatus, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import { formatUtcTimestamp, formatWindowDuration } from "../lib/proofFormat";
 import type {
@@ -36,6 +37,8 @@ import type {
 
 export function ApiDetailPage() {
   const { slug = "" } = useParams<{ slug: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useTranslation();
 
@@ -60,6 +63,8 @@ export function ApiDetailPage() {
 
   const [editing, setEditing] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [editSuccess, setEditSuccess] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -129,6 +134,12 @@ export function ApiDetailPage() {
   const canManage =
     Boolean(user && api) &&
     (user!.role === "admin" || user!.id === api!.owner_id);
+
+  useEffect(() => {
+    if (canManage && searchParams.get("edit") === "1") {
+      setEditing(true);
+    }
+  }, [canManage, searchParams]);
   const canRate =
     Boolean(user && api) &&
     api!.status === "approved" &&
@@ -197,13 +208,30 @@ export function ApiDetailPage() {
       setApi(updated);
       populateEditForm(updated);
       setEditing(false);
-      setEditSuccess(t("detail.ownerEditSuccess", { status: updated.status }));
+      setEditSuccess(
+        t("detail.ownerEditSuccess", { status: translateStatus(t, updated.status) })
+      );
     } catch (err) {
       setEditError(
         err instanceof ApiRequestError ? err.message : t("errors.unexpected")
       );
     } finally {
       setEditSaving(false);
+    }
+  };
+
+  const handleDeleteApi = async () => {
+    if (!api) return;
+    setDeleting(true);
+    setEditError(null);
+    try {
+      await dalilApi.deleteApi(api.slug);
+      navigate("/my-submissions", { replace: true });
+    } catch (err) {
+      setEditError(
+        err instanceof ApiRequestError ? err.message : t("errors.unexpected")
+      );
+      setDeleting(false);
     }
   };
 
@@ -274,26 +302,60 @@ export function ApiDetailPage() {
         </Link>
 
         {canManage && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing((prev) => !prev);
-              setEditError(null);
-            }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-canvas"
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              {editing ? t("detail.cancelEditButton") : t("detail.editApiButton")}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditing((prev) => !prev);
+                setEditError(null);
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:bg-canvas"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {editing ? t("detail.cancelEditButton") : t("detail.editApiButton")}
+              </span>
+            </button>
+
+            {confirmDelete ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleDeleteApi}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-terracotta px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {deleting ? t("detail.deleting") : t("detail.confirmDeleteButton")}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className="min-h-[38px] rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs font-semibold text-stone hover:text-ink"
+                >
+                  {t("submissions.cancelButton")}
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-terracotta/40 bg-terracotta-soft px-3.5 py-1.5 text-xs font-semibold text-terracotta hover:bg-terracotta hover:text-white"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t("detail.deleteButton")}</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
       {api.status !== "approved" && (
         <div className="rounded-2xl border border-saffron/30 bg-saffron-soft px-4 py-3 text-sm font-medium text-saffron">
-          Moderation status: <strong className="uppercase">{api.status}</strong>{" "}
-          — visible only to the owner and admins until approved.
+          {translateStatus(t, api.status)}
         </div>
       )}
 
@@ -336,7 +398,7 @@ export function ApiDetailPage() {
               >
                 {(meta?.categories ?? [editCategory]).map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {translateCategory(t, cat)}
                   </option>
                 ))}
               </select>
@@ -501,9 +563,9 @@ export function ApiDetailPage() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
                   <span className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-ink">
-                    {api.category}
+                    {translateCategory(t, api.category)}
                   </span>
-                  <span className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-stone">
+                  <span dir="ltr" className="rounded-md border border-hairline bg-canvas px-2.5 py-0.5 text-stone">
                     {api.platform} · {api.environment}
                   </span>
                   <span
@@ -517,6 +579,11 @@ export function ApiDetailPage() {
                       ? t("catalog.officialBadge")
                       : t("catalog.thirdPartyBadge")}
                   </span>
+                  {api.tags.includes("self-check") && (
+                    <span className="rounded-md bg-emeraldProof-soft px-2.5 py-0.5 font-semibold text-emeraldProof">
+                      {t("catalog.selfCheckBadge")}
+                    </span>
+                  )}
                   {!api.is_verified_source && (
                     <span className="rounded-md bg-saffron-soft px-2.5 py-0.5 font-semibold text-saffron">
                       {t("catalog.unverifiedNotice")}
@@ -900,7 +967,7 @@ export function ApiDetailPage() {
           <div className="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
             <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-cobalt">
               <Activity className="h-4 w-4" aria-hidden="true" />
-              <span>Endpoint Metadata</span>
+              <span>{t("detail.endpointMetadata")}</span>
             </div>
 
             <dl className="space-y-3 text-xs">

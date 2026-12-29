@@ -1,4 +1,4 @@
-import { Compass, Flame, Globe, LogOut, PlusCircle, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
+import { Compass, Flame, FolderKanban, Globe, LogOut, PlusCircle, ShieldCheck, Sparkles, UserCheck } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { SUPPORTED_LANGUAGES, useTranslation, type LanguageCode } from "../i18n";
@@ -68,6 +68,12 @@ export function Header({ onOpenAiPanel }: { onOpenAiPanel?: () => void }) {
             <PlusCircle className="h-4 w-4" aria-hidden="true" />
             {t("nav.publish")}
           </NavLink>
+          {user && (
+            <NavLink to="/my-submissions" className={navLinkClass}>
+              <FolderKanban className="h-4 w-4" aria-hidden="true" />
+              {t("nav.mySubmissions")}
+            </NavLink>
+          )}
           {user?.role === "admin" && (
             <NavLink to="/admin" className={navLinkClass}>
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />

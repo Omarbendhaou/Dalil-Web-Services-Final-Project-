@@ -123,7 +123,7 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
             <span>{t("snippets.authPassportTitle")}</span>
           </div>
           <p className="mt-2 font-mono text-xs font-semibold text-ink">
-            method: {api.auth_method}
+            {t("snippets.authMethodPrefix")}: {api.auth_method}
           </p>
           {authHeader && (
             <p className="mt-1 break-all font-mono text-xs text-stone">
@@ -154,7 +154,7 @@ export function SnippetBox({ api }: { api: ApiEntry }) {
             </ul>
           ) : (
             <p className="mt-2 text-xs text-stone">
-              Never embed production secrets in client-side code. Use HTTPS only.
+              {t("snippets.defaultWarning")}
             </p>
           )}
         </div>

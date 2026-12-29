@@ -157,3 +157,39 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 export function useTranslation() {
   return useContext(I18nContext);
 }
+
+const CATEGORY_KEY_MAP: Record<string, TranslationKey> = {
+  "Payments & FinTech": "categories.paymentsFintech",
+  "Government & Open Data": "categories.governmentOpenData",
+  "Transport & Maps": "categories.transportMaps",
+  "Logistics & Delivery": "categories.logisticsDelivery",
+  "Telecom & SMS": "categories.telecomSms",
+  "Identity & KYC": "categories.identityKyc",
+  "Weather & Environment": "categories.weatherEnvironment",
+  "Commerce & Invoices": "categories.commerceInvoices",
+  Other: "categories.other",
+};
+
+export function translateCategory(
+  t: (key: TranslationKey) => string,
+  category: string
+): string {
+  const key = CATEGORY_KEY_MAP[category];
+  return key ? t(key) : category;
+}
+
+const STATUS_KEY_MAP: Record<string, TranslationKey> = {
+  pending: "statuses.pending",
+  approved: "statuses.approved",
+  rejected: "statuses.rejected",
+  open: "statuses.open",
+  fulfilled: "statuses.fulfilled",
+};
+
+export function translateStatus(
+  t: (key: TranslationKey) => string,
+  status: string
+): string {
+  const key = STATUS_KEY_MAP[status];
+  return key ? t(key) : status;
+}

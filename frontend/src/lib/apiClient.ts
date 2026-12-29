@@ -205,6 +205,7 @@ export interface ListApisParams {
   platform?: string;
   tag?: string;
   environment?: string;
+  mine?: boolean;
   status?: ApiStatus | "all";
   sort?: SortOption;
   page?: number;
@@ -221,6 +222,7 @@ export const dalilApi = {
     if (params.platform) query.set("platform", params.platform);
     if (params.tag) query.set("tag", params.tag);
     if (params.environment) query.set("environment", params.environment);
+    if (params.mine) query.set("mine", "true");
     if (params.status) query.set("status", params.status);
     if (params.sort) query.set("sort", params.sort);
     if (params.page) query.set("page", String(params.page));
@@ -263,6 +265,11 @@ export const dalilApi = {
     apiFetch<ApiEntry>(`/apis/${encodeURIComponent(slug)}`, {
       method: "PATCH",
       body: JSON.stringify(payload),
+    }),
+
+  deleteApi: (slug: string) =>
+    apiFetch<void>(`/apis/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
     }),
 
   moderateApi: (slug: string, status: "approved" | "rejected") =>

@@ -8,7 +8,11 @@ from sqlalchemy.orm import Session
 from app.db.session import SessionLocal
 from app.models.tables import ApiEntry, User
 from app.services.auth_passport import build_auth_passport
-from app.services.rest_doctor import build_not_analyzed_report
+from app.services.rest_doctor import (
+    DALIL_SELF_CHECK_SLUG,
+    build_dalil_self_check_report,
+    build_not_analyzed_report,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -316,6 +320,42 @@ VERIFIED_TUNISIAN_APIS: tuple[dict, ...] = (
             "endpoints are UNVERIFIED without interactive portal data query export."
         ),
     },
+    {
+        "name": "Dalil Catalog API (Self-Check)",
+        "slug": DALIL_SELF_CHECK_SLUG,
+        "description": (
+            "Self-check listing of Dalil's own FastAPI OpenAPI 3.1 service (/openapi.json). "
+            "Exposes Tunisian API catalog discovery, Proof checks, Auth Passports, REST Doctor "
+            "static analysis, Goal-to-Stack recipes, and the Missing-API board."
+        ),
+        "base_url": "https://dalil-api.onrender.com",
+        "definition_url": "https://dalil-api.onrender.com/openapi.json",
+        "definition_format": "openapi",
+        "is_official": True,
+        "logo_url": None,
+        "category": "Other",
+        "platform": "all",
+        "environment": "both",
+        "tags": ["self-check", "openapi", "rest", "catalog", "mcp"],
+        "auth_method": "none",
+        "auth_passport": {
+            "method": "none",
+            "notes": (
+                "Public catalog discovery and OpenAPI schema require no token; publishing, "
+                "moderation, and owner actions use Bearer JWT (or Google/GitHub PKCE)."
+            ),
+            "warnings": [
+                "Self-check entry representing Dalil's own REST API (not an external Tunisian third-party service).",
+                "Write endpoints (publish, moderate, rate, delete) enforce Bearer JWT + RBAC.",
+            ],
+        },
+        "status": "approved",
+        "is_verified_source": True,
+        "source_reference": (
+            "SELF-CHECK (Dalil Catalog API): REST Doctor report analyzed directly from Dalil's "
+            "own verified FastAPI OpenAPI schema (/openapi.json, https://dalil-api.onrender.com/openapi.json)."
+        ),
+    },
 )
 
 
@@ -351,11 +391,24 @@ def seed_tunisian_apis(db: Session) -> int:
             base_url=item["base_url"],
             existing=item.get("auth_passport"),
         )
-        initial_doctor = build_not_analyzed_report(
-            "Not scored: no official machine-readable OpenAPI specification published/verified."
+        initial_doctor = (
+            build_dalil_self_check_report(
+                definition_url=item["definition_url"],
+                base_url=item["base_url"],
+            )
+            if item["slug"] == DALIL_SELF_CHECK_SLUG
+            else build_not_analyzed_report(
+                "Not scored: no official machine-readable OpenAPI specification published/verified."
+            )
         )
         existing = db.scalar(select(ApiEntry).where(ApiEntry.slug == item["slug"]))
         if existing is not None:
+            if item["slug"] == DALIL_SELF_CHECK_SLUG and (
+                not existing.rest_doctor_report
+                or existing.rest_doctor_report.get("status") != "analyzed"
+            ):
+                existing.rest_doctor_report = initial_doctor
+                updated = True
             if item.get("github_repo") and not existing.github_repo:
                 existing.github_repo = item["github_repo"]
                 updated = True

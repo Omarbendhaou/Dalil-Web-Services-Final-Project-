@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { useTranslation } from "../i18n";
+import { translateCategory, translateStatus, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus } from "../types/api";
 
@@ -60,7 +60,12 @@ export function AdminPage() {
     setNotice(null);
     try {
       const updated = await dalilApi.moderateApi(slug, decision);
-      setNotice(`"${updated.name}" marked as ${updated.status}.`);
+      setNotice(
+        t("admin.moderatedNotice", {
+          name: updated.name,
+          status: translateStatus(t, updated.status),
+        })
+      );
       await loadQueue();
     } catch (err) {
       setError(
@@ -125,7 +130,7 @@ export function AdminPage() {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-hairline bg-surface p-10 text-center text-sm text-stone">
-          {t("admin.emptyQueue", { status: statusFilter })}
+          {t("admin.emptyQueue", { status: translateStatus(t, statusFilter) })}
         </div>
       ) : (
         <div className="space-y-4">
@@ -141,11 +146,11 @@ export function AdminPage() {
               >
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="rounded bg-canvas px-2 py-0.5 font-mono uppercase text-stone border border-hairline">
-                      {item.status}
+                    <span className="rounded bg-canvas px-2 py-0.5 font-semibold text-stone border border-hairline">
+                      {translateStatus(t, item.status)}
                     </span>
                     <span className="rounded bg-canvas px-2 py-0.5 text-ink border border-hairline">
-                      {item.category}
+                      {translateCategory(t, item.category)}
                     </span>
                     <span className="rounded bg-canvas px-2 py-0.5 font-mono text-stone border border-hairline">
                       {item.definition_format}

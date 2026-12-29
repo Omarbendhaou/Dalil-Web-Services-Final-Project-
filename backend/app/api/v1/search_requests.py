@@ -139,10 +139,8 @@ def create_or_bump_search_request(
                 voter_ids.append(uid)
                 existing.voter_ids = voter_ids
                 existing.votes += 1
-        else:
-            existing.votes += 1
-        db.commit()
-        db.refresh(existing)
+                db.commit()
+                db.refresh(existing)
         return JSONResponse(
             status_code=status.HTTP_200_OK,
             content=_serialize_search_request(existing, current_user=current_user),

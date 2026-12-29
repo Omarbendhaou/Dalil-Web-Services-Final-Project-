@@ -587,3 +587,64 @@ Feature freeze: review every application requirement in `DALIL_AGENT_BRIEF.md` a
 
 ### Result
 - Step 12 complete. Stopping before Step 13 (Final Check & Optional Hosting).
+
+
+---
+
+## Session 23 — 2026-12-29 — Step 13: End-to-End 5-Persona Testing, Render Hosting, RTL/Mobile Fixes & Fresh-Clone Docker Proof
+
+### Request
+Step 13 (application only, no report or slides): act as a first-time visitor, provider, admin, attacker, and AI agent; test end-to-end on desktop, mobile, and Arabic; fix bugs and rough edges; finish seed data and README (with Render hosting); prove a fresh clone works with one Docker command; and list what is still missing.
+
+### Actions Taken
+1. **End-to-End 5-Persona Verification (Live Docker Compose Stack + Headless Chrome):**
+   - **First-Time Visitor (Desktop `1280x800`, Mobile `375x812`, Arabic `ar` RTL):** Verified Dalil promise hero, 9 seeded Tunisian APIs, Grid/List toggle, Goal-to-Stack (`"a delivery app with online payment"`), API detail Proof/Auth Passport/REST Doctor/snippets, zero console/runtime/5xx errors, and `scrollWidth <= innerWidth` across Desktop EN (`1265 <= 1280`), Desktop AR RTL (`1265 <= 1280`), Mobile AR Catalog (`375 === 375`), and Mobile AR Detail (`375 === 375`).
+   - **Provider, Admin, Attacker & AI Agent (MCP):** Verified account registration (`role="provider"`), 150-char validation (`422`), pending queue & admin approval, `403` self-rating block, owner edit returning API to `pending`, SSRF (`http://`, `127.0.0.1`, `169.254.169.254`, `localhost` → `422`), unauthenticated/RBAC/IDOR (`401`/`403`), forged JWT (`401`), null bytes (`422`), rate limits (`429`), prompt-injection + secret redaction in `logs/llm_calls.jsonl`, live CSP/security headers on both `5173` and `8000`, and live `/mcp` agent workflow (`search_apis`, `get_api_proof`, `goal_to_stack`).
+2. **Bugs & Rough Edges Fixed:**
+   - Added `frontend/.dockerignore` so local `node_modules/` is excluded from Docker build contexts.
+   - Added `frontend/src/vite-env.d.ts` and `"vite/client"` in `frontend/tsconfig.json` fixing Docker `tsc -b` build errors for `import.meta.env`.
+   - Fixed mobile horizontal overflow (`587px` → `375px`) on `ApiDetailPage.tsx` and `SnippetBox.tsx` by adding `min-w-0` on CSS Grid children containing `<pre>` blocks.
+   - Fixed Arabic RTL polish: `text-start` on Proof history table (`ApiDetailPage.tsx`), `dir="ltr"` on code snippets, technical URLs, and `#tag` pills (`SnippetBox.tsx`, `McpSetupCard.tsx`, `AiSidePanel.tsx`, `DebugAssistantCard.tsx`, `ApiCard.tsx`, `ApiDetailPage.tsx`), and removed `font-mono` from localized Arabic mode pills (`AiSidePanel.tsx`).
+3. **Render Hosting & Final Docs:**
+   - Created `render.yaml` (`dalil-db` PostgreSQL, `dalil-api` Docker Web Service, `dalil-web` Static Site with SPA rewrites and security headers).
+   - Normalized `postgres://` and `postgresql://` → `postgresql+psycopg://` in `backend/app/core/config.py` (tested in `backend/tests/test_health_and_schema.py`), added `MCP_ALLOWED_HOSTS` / `RENDER_EXTERNAL_HOSTNAME` support in `backend/app/mcp_server.py`, and added `VITE_API_HOST`/`VITE_API_BASE_URL`/`VITE_MCP_HTTP_URL` support in `apiClient.ts` and `McpSetupCard.tsx`.
+   - Finalized `README.md` (Quick Start, Render Blueprint guide, `"a delivery app with online payment"` web + MCP walkthrough, and *"What Is Still Missing / Intentionally Deferred Beyond Release 1"*).
+4. **Fresh-Clone One-Command Docker Proof:**
+   - Created local commit `38e0f6b` (not pushed), cloned into an isolated folder, copied `.env.example` → `.env`, ran `docker compose up --build -d`, verified `db` (healthy), `api`, and `frontend` booted cleanly, passed all 5 live persona checks + `mcp_demo.py`, then tore down cleanly with `docker compose down -v`.
+
+### Tests & Verification
+- **Backend (`backend/.venv/Scripts/python.exe -m pytest -v`):** **53 passed in 52.13s** (0 failures, 0 skipped).
+- **Frontend (`npm test`, `npm run build`):** **7 passed (7)** (`vitest v5.1.2` in `27.82s`), `tsc -b && vite build` succeeded in `18.87s`.
+- **Fresh Clone Docker Compose (`docker compose up --build -d`):** Built & started `db` + `api` + `frontend`, passed live 5-persona API/headers/security checks + live `mcp_demo.py` (`exit 0`).
+
+### Result
+- Application Release 1 (Steps 1–13) is complete and verified end-to-end.
+
+
+---
+
+## Session 24 — 2026-12-29 — Post-Evaluation Fixes, Self-Check Seed & GitHub Push + CI Verification
+
+### Request
+Fix only these 5 items with tests, then stop, and confirm documentation-only checks no longer show uptime:
+1. Anonymous requests must not increase vote counts; replace automatic saving of failed searches with a `"Request this API"` button.
+2. Translate all remaining interface labels and category names in all 5 languages (`en`, `fr`, `ar`, `es`, `it`).
+3. Add a signed-in `"My submissions"` page with status, edit, and delete.
+4. Make REST Doctor visible on seed data using a real, verified OpenAPI file (Dalil's own `/openapi.json`, labelled as a self-check).
+5. Push to GitHub and report the actual CI result.
+
+### Actions Taken
+1. **Missing-API Vote Integrity & Explicit CTA (`backend/app/api/v1/search_requests.py`, `CatalogPage.tsx`, `StateBlocks.tsx`):**
+   - Removed the anonymous duplicate `votes += 1` increment in `POST /api/v1/search-requests` (anonymous duplicates return `200 OK` without modifying `votes`).
+   - Removed automatic zero-result submission from `CatalogPage.tsx`; added an explicit `"Request this API"` button in `EmptyCatalogState`.
+2. **Complete 5-Language UI & Category Translations (`frontend/src/i18n/*`, `CatalogPage.tsx`, `ApiCard.tsx`, `ApiDetailPage.tsx`, `AdminPage.tsx`, `PublishPage.tsx`, `MissingApisPage.tsx`, `SnippetBox.tsx`, `AiSidePanel.tsx`):**
+   - Translated all remaining hardcoded English strings (`Filters`, `Grid`/`List`, `MCP Setup`, `Endpoint Metadata`, `Step`, `Dataset`, vote counters, notices) plus all 9 `ALLOWED_CATEGORIES` and status labels across `en`, `fr`, `ar`, `es`, and `it`.
+3. **Signed-In `"My Submissions"` Page & Owner Delete (`backend/app/api/v1/apis.py`, `MySubmissionsPage.tsx`, `Header.tsx`, `App.tsx`, `apiClient.ts`, `ApiDetailPage.tsx`):**
+   - Added `mine=true` filter on `GET /api/v1/apis` (`401` if anonymous; returns signed-in user's own `pending`/`approved`/`rejected` APIs).
+   - Built `/my-submissions` (`MySubmissionsPage.tsx`) with status filter tabs, status badges, `"Edit"` (`/apis/{slug}?edit=1`), and inline-confirmed `"Delete"`, plus owner/admin delete on `ApiDetailPage.tsx`.
+4. **REST Doctor Self-Check Seed (`backend/app/services/rest_doctor.py`, `backend/app/db/seed.py`, `ApiCard.tsx`, `ApiDetailPage.tsx`):**
+   - Added `Dalil Catalog API (Self-Check)` (`dalil-catalog-api`) using `build_dalil_self_check_report()` against Dalil's real FastAPI `/openapi.json` schema and labelled with a visible `Self-check` badge.
+
+### Tests & Verification
+- `backend/.venv/Scripts/python.exe -m pytest -v`: **54 passed in 53.55s** (0 failures, 0 skipped).
+- `npm test` (`frontend/`): **8 passed (8)** (`vitest v5.1.2` in `23.61s`); `npm run build` succeeded in `13.41s`.

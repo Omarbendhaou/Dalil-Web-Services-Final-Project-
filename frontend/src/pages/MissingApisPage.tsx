@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBanner, SuccessBanner } from "../components/StateBlocks";
 import { useAuth } from "../context/AuthContext";
-import { useTranslation } from "../i18n";
+import { translateStatus, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 import type { SearchRequestItem } from "../types/api";
 
@@ -49,7 +49,16 @@ export function MissingApisPage() {
     try {
       const item = await dalilApi.createSearchRequest(queryInput.trim());
       setQueryInput("");
-      setNotice(`Recorded missing-API request: "${item.query_text}" (${item.votes} vote(s)).`);
+      const voteWord =
+        item.votes === 1
+          ? t("missingApis.voteSingular")
+          : t("missingApis.votePlural");
+      setNotice(
+        t("missingApis.recordedNotice", {
+          query: item.query_text,
+          votes: `${item.votes} ${voteWord}`,
+        })
+      );
       await loadBoard();
     } catch (err) {
       setError(
@@ -82,7 +91,7 @@ export function MissingApisPage() {
     setNotice(null);
     try {
       await dalilApi.updateSearchRequest(requestId, "fulfilled");
-      setNotice("Missing-API request marked as fulfilled.");
+      setNotice(t("missingApis.fulfilledNotice"));
       await loadBoard();
     } catch (err) {
       setError(
@@ -169,7 +178,7 @@ export function MissingApisPage() {
           aria-busy="true"
           className="rounded-2xl border border-hairline bg-surface p-6 text-sm text-stone"
         >
-          Loading Missing-API requests...
+          {t("missingApis.loading")}
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-hairline bg-surface p-10 text-center text-sm text-stone">
@@ -187,16 +196,19 @@ export function MissingApisPage() {
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-saffron-soft px-3 py-0.5 font-mono text-xs font-bold text-saffron tabular-nums">
-                      {item.votes} {item.votes === 1 ? "vote" : "votes"}
+                      {item.votes}{" "}
+                      {item.votes === 1
+                        ? t("missingApis.voteSingular")
+                        : t("missingApis.votePlural")}
                     </span>
                     <span
-                      className={`rounded-md px-2 py-0.5 font-mono text-[11px] uppercase ${
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                         item.status === "fulfilled"
                           ? "bg-emeraldProof-soft text-emeraldProof"
                           : "border border-hairline bg-canvas text-stone"
                       }`}
                     >
-                      {item.status}
+                      {translateStatus(t, item.status)}
                     </span>
                   </div>
                   <h2 className="text-base font-bold text-ink">{item.query_text}</h2>
@@ -205,7 +217,10 @@ export function MissingApisPage() {
                       to={`/apis/${item.fulfilled_api_slug}`}
                       className="inline-flex text-xs font-semibold text-cobalt hover:underline"
                     >
-                      Fulfilled by {item.fulfilled_api_name ?? item.fulfilled_api_slug} →
+                      {t("missingApis.fulfilledBy", {
+                        name: item.fulfilled_api_name ?? item.fulfilled_api_slug,
+                      })}{" "}
+                      →
                     </Link>
                   )}
                 </div>

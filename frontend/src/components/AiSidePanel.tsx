@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { useTranslation } from "../i18n";
+import { translateCategory, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type {
   AiRecommendResponse,
@@ -174,7 +174,7 @@ export function AiSidePanel({
               { id: "goal", label: t("ai.tabGoal"), icon: Sparkles },
               { id: "debug", label: t("ai.tabDebug"), icon: Wrench },
               { id: "ckan", label: t("ai.tabOpenData"), icon: Database },
-              { id: "mcp", label: "MCP Setup", icon: Bot },
+              { id: "mcp", label: t("ai.tabMcp"), icon: Bot },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -267,11 +267,7 @@ export function AiSidePanel({
                   </div>
 
                   {recipe.steps.length === 0 ? (
-                    <p className="text-sm text-stone">
-                      No catalog APIs matched this goal yet. Try terms like{" "}
-                      <code>delivery</code>, <code>payment</code>,{" "}
-                      <code>ckan</code>, or <code>exchange rate</code>.
-                    </p>
+                    <p className="text-sm text-stone">{t("ai.goalNoMatch")}</p>
                   ) : (
                     <ol className="space-y-3">
                       {recipe.steps.map((step) => (
@@ -281,7 +277,7 @@ export function AiSidePanel({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-mono text-xs font-bold text-cobalt">
-                              Step {step.step_number}
+                              {t("ai.stepLabel", { step: step.step_number })}
                             </span>
                             <Link
                               to={`/apis/${step.api_slug}`}
@@ -360,7 +356,7 @@ export function AiSidePanel({
                             {item.name}
                           </Link>
                           <span className="rounded border border-hairline bg-surface px-2 py-0.5 text-[11px] text-stone">
-                            {item.category}
+                            {translateCategory(t, item.category)}
                           </span>
                         </div>
                         <p className="mt-1 text-xs text-stone">{item.reason}</p>
@@ -435,7 +431,7 @@ export function AiSidePanel({
                                   rel="noopener noreferrer"
                                   className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-cobalt hover:underline"
                                 >
-                                  <span>Dataset</span>
+                                  <span>{t("ai.ckanDatasetLink")}</span>
                                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
                                 </a>
                               )}

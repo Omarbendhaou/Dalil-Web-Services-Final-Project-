@@ -60,7 +60,7 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 ### API Catalog (`apis`)
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/apis` | Public (`admin` can filter `status=pending`) | Browse approved APIs (`avg_rating` nullable, `rating_count`, `check_count`, `latest_result_kind`, `time_window`). Query params: `q`, `category`, `platform`, `tag` (or comma-separated `tags`), `environment`, `sort` (`name\|newest\|rating\|reliability`), `page`, `page_size` | `200`, `400` |
+| `GET` | `/api/v1/apis` | Public (`admin` can filter `status=pending`; signed-in owner can pass `mine=true`) | Browse approved APIs or signed-in owner's submissions (`avg_rating` nullable, `rating_count`, `check_count`, `latest_result_kind`, `time_window`). Query params: `q`, `category`, `platform`, `tag` (or comma-separated `tags`), `environment`, `mine`, `sort` (`name\|newest\|rating\|reliability`), `page`, `page_size` | `200`, `400`, `401` |
 | `GET` | `/api/v1/apis/{slug}` | Public (owner/admin if `pending`) | Full API details + Proof summary (`check_count`, `latest_result_kind`, `time_window`, `uptime_pct`, `avg_latency_ms`) + `avg_rating`/`rating_count` + REST Doctor report + Auth Passport + `_links` | `200`, `403`, `404` |
 | `POST` | `/api/v1/apis` | `provider`, `admin` (Rate-limited) | Publish new API (`pending`). Validates min 150-char description & SSRF-safe HTTPS URLs | `201`, `400`, `401`, `422`, `429` |
 | `PATCH` | `/api/v1/apis/{slug}` | Owner or `admin` | Update API fields (owner edit returns `pending` if URLs change; object-level check enforced) | `200`, `401`, `403`, `404`, `422` |
@@ -84,7 +84,7 @@ All endpoints follow REST principles from **IT325 Chapter 2** and security guide
 | Method | Path | Auth / Role | Description | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/search-requests` | Public | List missing-API demand requests sorted by `votes` (`status=open\|fulfilled\|all`) | `200` |
-| `POST` | `/api/v1/search-requests` | Public / Authenticated (Rate-limited) | Log a zero-result search or submit a missing-API request (deduplicates & bumps votes) | `200`, `201`, `422`, `429` |
+| `POST` | `/api/v1/search-requests` | Public / Authenticated (Rate-limited) | Submit a missing-API request (deduplicates normalized queries; anonymous repeats never increment votes; signed-in users count once per request) | `200`, `201`, `422`, `429` |
 | `POST` | `/api/v1/search-requests/{id}/votes` | `provider`, `admin` (Rate-limited) | Upvote an open missing-API request (1 vote per user via `voter_ids`) | `201`, `401`, `404`, `409`, `429` |
 | `PATCH` | `/api/v1/search-requests/{id}` | `admin` only | Mark a missing-API request `open` or `fulfilled` (optionally linked to `fulfilled_api_slug`) | `200`, `401`, `403`, `404`, `422` |
 

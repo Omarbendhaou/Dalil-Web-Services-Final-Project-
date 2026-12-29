@@ -81,12 +81,20 @@ export function SuccessBanner({ message }: { message: string }) {
 
 export function EmptyCatalogState({
   onReset,
-  loggedMissingQuery,
+  searchQuery,
+  requestingMissing,
+  requestedMissing,
+  onRequestMissing,
 }: {
   onReset?: () => void;
-  loggedMissingQuery?: string | null;
+  searchQuery?: string;
+  requestingMissing?: boolean;
+  requestedMissing?: boolean;
+  onRequestMissing?: () => void;
 }) {
   const { t } = useTranslation();
+  const canRequest = Boolean(searchQuery && searchQuery.trim().length >= 3 && onRequestMissing);
+
   return (
     <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-hairline bg-surface px-6 py-14 text-center">
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-canvas text-stone">
@@ -96,23 +104,37 @@ export function EmptyCatalogState({
       <p className="mt-1 max-w-md text-sm text-stone">
         {t("catalog.emptyDescription")}
       </p>
-      {loggedMissingQuery && (
-        <p className="mt-3 rounded-xl border border-saffron/30 bg-saffron-soft px-4 py-2 text-xs font-medium text-saffron">
+      {requestedMissing && (
+        <p className="mt-3 rounded-xl border border-emeraldProof/30 bg-emeraldProof-soft px-4 py-2 text-xs font-medium text-emeraldProof">
           {t("missingApis.zeroResultLogged")}{" "}
           <Link to="/missing-apis" className="font-bold underline">
             {t("missingApis.viewBoardLink")} →
           </Link>
         </p>
       )}
-      {onReset && (
-        <button
-          type="button"
-          onClick={onReset}
-          className="mt-5 min-h-[40px] rounded-xl bg-cobalt px-4 py-2 text-xs font-semibold text-white hover:bg-cobalt-hover"
-        >
-          {t("catalog.clearFilters")}
-        </button>
-      )}
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+        {canRequest && !requestedMissing && (
+          <button
+            type="button"
+            disabled={requestingMissing}
+            onClick={onRequestMissing}
+            className="min-h-[40px] rounded-xl border border-saffron/40 bg-saffron-soft px-4 py-2 text-xs font-semibold text-saffron hover:bg-saffron hover:text-white disabled:opacity-50"
+          >
+            {requestingMissing
+              ? t("missingApis.requesting")
+              : t("missingApis.requestThisButton")}
+          </button>
+        )}
+        {onReset && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="min-h-[40px] rounded-xl bg-cobalt px-4 py-2 text-xs font-semibold text-white hover:bg-cobalt-hover"
+          >
+            {t("catalog.clearFilters")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

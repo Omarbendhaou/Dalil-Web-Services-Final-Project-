@@ -353,6 +353,23 @@ def analyze_openapi_spec(
     }
 
 
+DALIL_SELF_CHECK_SLUG = "dalil-catalog-api"
+
+
+def build_dalil_self_check_report(*, definition_url: str, base_url: str) -> dict:
+    """Run static REST Doctor checks against Dalil's own live FastAPI OpenAPI schema."""
+    from app.main import app as fastapi_app
+
+    spec = fastapi_app.openapi()
+    report = analyze_openapi_spec(
+        spec,
+        definition_url=definition_url,
+        base_url=base_url,
+    )
+    report["summary"] = f"Self-check (Dalil /openapi.json): {report['summary']}"
+    return report
+
+
 async def run_rest_doctor_check(
     api: ApiEntry,
     db: Session,
@@ -365,6 +382,16 @@ async def run_rest_doctor_check(
         report = build_not_analyzed_report(
             f"Not scored: definition format is '{api.definition_format}', not a machine-readable OpenAPI/Swagger document.",
             status="not_analyzed",
+        )
+        api.rest_doctor_report = report
+        db.commit()
+        db.refresh(api)
+        return report
+
+    if api.slug == DALIL_SELF_CHECK_SLUG and transport is None:
+        report = build_dalil_self_check_report(
+            definition_url=api.definition_url,
+            base_url=api.base_url,
         )
         api.rest_doctor_report = report
         db.commit()

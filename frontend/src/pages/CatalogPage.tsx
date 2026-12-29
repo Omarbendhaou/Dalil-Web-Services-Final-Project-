@@ -7,7 +7,7 @@ import {
   EmptyCatalogState,
   ErrorBanner,
 } from "../components/StateBlocks";
-import { useTranslation } from "../i18n";
+import { translateCategory, useTranslation } from "../i18n";
 import { ApiRequestError, dalilApi } from "../lib/apiClient";
 import type { ApiEntry, FilterMetadata, SortOption } from "../types/api";
 
@@ -34,7 +34,8 @@ export function CatalogPage({
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [loggedMissingQuery, setLoggedMissingQuery] = useState<string | null>(null);
+  const [requestingMissing, setRequestingMissing] = useState(false);
+  const [requestedMissing, setRequestedMissing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -54,7 +55,7 @@ export function CatalogPage({
   const fetchCatalog = useCallback(async () => {
     setLoading(true);
     setError(null);
-    setLoggedMissingQuery(null);
+    setRequestedMissing(false);
     try {
       const res = await dalilApi.listApis({
         q,
@@ -69,12 +70,6 @@ export function CatalogPage({
       setApis(res.items);
       setTotal(res.total);
       setTotalPages(res.total_pages);
-      if (res.total === 0 && q.trim().length >= 3) {
-        dalilApi
-          .createSearchRequest(q.trim())
-          .then(() => setLoggedMissingQuery(q.trim()))
-          .catch(() => {});
-      }
     } catch (err) {
       const msg =
         err instanceof ApiRequestError ? err.message : t("errors.unexpected");
@@ -83,6 +78,22 @@ export function CatalogPage({
       setLoading(false);
     }
   }, [q, category, platform, tag, environment, sort, page, t]);
+
+  const handleRequestMissingApi = async () => {
+    const trimmed = q.trim();
+    if (trimmed.length < 3 || requestingMissing || requestedMissing) return;
+    setRequestingMissing(true);
+    try {
+      await dalilApi.createSearchRequest(trimmed);
+      setRequestedMissing(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiRequestError ? err.message : t("errors.unexpected")
+      );
+    } finally {
+      setRequestingMissing(false);
+    }
+  };
 
   useEffect(() => {
     void fetchCatalog();
@@ -185,7 +196,7 @@ export function CatalogPage({
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex items-center gap-2 self-center pe-2 text-xs font-bold uppercase tracking-wider text-stone">
             <SlidersHorizontal className="h-4 w-4 text-cobalt" aria-hidden="true" />
-            <span>Filters</span>
+            <span>{t("catalog.filtersTitle")}</span>
           </div>
 
           <div className="min-w-[170px] flex-1">
@@ -207,7 +218,7 @@ export function CatalogPage({
               <option value="">{t("catalog.allCategories")}</option>
               {(meta?.categories ?? []).map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat}
+                  {translateCategory(t, cat)}
                 </option>
               ))}
             </select>
@@ -328,7 +339,7 @@ export function CatalogPage({
               }`}
             >
               <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Grid</span>
+              <span className="hidden sm:inline">{t("catalog.gridShort")}</span>
             </button>
             <button
               type="button"
@@ -342,7 +353,7 @@ export function CatalogPage({
               }`}
             >
               <List className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">List</span>
+              <span className="hidden sm:inline">{t("catalog.listShort")}</span>
             </button>
           </div>
         </div>
@@ -373,7 +384,10 @@ export function CatalogPage({
       ) : apis.length === 0 && !error ? (
         <EmptyCatalogState
           onReset={hasActiveFilters ? resetFilters : undefined}
-          loggedMissingQuery={loggedMissingQuery}
+          searchQuery={q}
+          requestingMissing={requestingMissing}
+          requestedMissing={requestedMissing}
+          onRequestMissing={handleRequestMissingApi}
         />
       ) : (
         <section aria-label="API directory results">

@@ -248,6 +248,7 @@ def list_apis(
     tags: str | None = Query(default=None, max_length=200),
     auth_method: str | None = Query(default=None, max_length=20),
     is_official: bool | None = Query(default=None),
+    mine: bool = Query(default=False),
     status_filter: str | None = Query(default=None, alias="status"),
     sort: str = Query(default="newest", pattern="^(name|newest|rating|reliability)$"),
     page: int = Query(default=1, ge=1),
@@ -255,10 +256,27 @@ def list_apis(
     current_user: User | None = Depends(get_current_user_optional),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    """Browse approved catalog APIs (admins may inspect pending/rejected via status)."""
+    """Browse approved catalog APIs (admins may inspect all; signed-in owners may pass mine=true)."""
     stmt = select(ApiEntry)
 
-    if status_filter is not None and status_filter != "approved":
+    if mine:
+        if current_user is None:
+            raise AppError(
+                status_code=401,
+                code="authentication_required",
+                message="Sign in to view your submitted APIs.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        stmt = stmt.where(ApiEntry.owner_id == current_user.id)
+        if status_filter is not None and status_filter != "all":
+            if status_filter not in ("pending", "approved", "rejected"):
+                raise AppError(
+                    status_code=422,
+                    code="invalid_status_filter",
+                    message="status must be pending, approved, rejected, or all.",
+                )
+            stmt = stmt.where(ApiEntry.status == status_filter)
+    elif status_filter is not None and status_filter != "approved":
         if current_user is None or current_user.role != "admin":
             raise AppError(
                 status_code=403,
@@ -348,6 +366,8 @@ def list_apis(
         "sort": sort,
         "page_size": page_size,
     }
+    if mine:
+        query_params["mine"] = "true"
     if status_filter:
         query_params["status"] = status_filter
 

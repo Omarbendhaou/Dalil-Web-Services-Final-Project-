@@ -1,6 +1,9 @@
 """Tests for Step 5: catalog listing, search, filters, sorting, pagination, ratings, and Tunisian seed data."""
 
+import math
+
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -68,7 +71,7 @@ def test_catalog_list_search_filters_sorting_pagination_and_links(
     data = resp.json()
     assert data["total"] == len(VERIFIED_TUNISIAN_APIS)
     assert len(data["items"]) == 3
-    assert data["total_pages"] == 3
+    assert data["total_pages"] == math.ceil(len(VERIFIED_TUNISIAN_APIS) / 3)
     assert data["_links"]["next"] is not None
     assert data["_links"]["prev"] is None
     assert data["items"][0]["avg_rating"] is None
@@ -292,3 +295,77 @@ def test_one_rating_per_user_per_api_and_blocks_self_rating(
     assert sorted_by_rating["items"][0]["rating_count"] == 2
     assert sorted_by_rating["items"][1]["avg_rating"] is None
     assert sorted_by_rating["items"][1]["rating_count"] == 0
+
+
+def test_my_submissions_filter_and_owner_delete(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Signed-in users can list their own pending/approved/rejected APIs via mine=true and delete them."""
+    import ipaddress
+
+    monkeypatch.setattr(
+        "app.core.ssrf.default_resolve_host_ips",
+        lambda _host, _port=443: [ipaddress.ip_address("93.184.216.34")],
+    )
+
+    assert client.get("/api/v1/apis", params={"mine": "true"}).status_code == 401
+
+    owner = _register_and_token(client, "mine-owner@dalil.tn")
+    other = _register_and_token(client, "mine-other@dalil.tn")
+
+    pub = client.post(
+        "/api/v1/apis",
+        headers={"Authorization": f"Bearer {owner}"},
+        json={
+            "name": "Owner Submission API",
+            "definition_url": "https://api.example.tn/openapi.json",
+            "definition_format": "openapi",
+            "is_official": True,
+            "category": "Payments & FinTech",
+            "tags": ["owner-test"],
+            "description": "O" * 160,
+        },
+    )
+    assert pub.status_code == 201
+    slug = pub.json()["slug"]
+
+    mine_res = client.get(
+        "/api/v1/apis",
+        params={"mine": "true"},
+        headers={"Authorization": f"Bearer {owner}"},
+    )
+    assert mine_res.status_code == 200
+    assert mine_res.json()["total"] == 1
+    assert mine_res.json()["items"][0]["slug"] == slug
+    assert mine_res.json()["items"][0]["status"] == "pending"
+
+    other_mine = client.get(
+        "/api/v1/apis",
+        params={"mine": "true"},
+        headers={"Authorization": f"Bearer {other}"},
+    )
+    assert other_mine.status_code == 200
+    assert other_mine.json()["total"] == 0
+
+    assert (
+        client.delete(
+            f"/api/v1/apis/{slug}",
+            headers={"Authorization": f"Bearer {other}"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.delete(
+            f"/api/v1/apis/{slug}",
+            headers={"Authorization": f"Bearer {owner}"},
+        ).status_code
+        == 204
+    )
+    assert (
+        client.get(
+            f"/api/v1/apis/{slug}",
+            headers={"Authorization": f"Bearer {owner}"},
+        ).status_code
+        == 404
+    )

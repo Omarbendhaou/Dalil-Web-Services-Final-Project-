@@ -209,6 +209,15 @@ def test_auth_passport_enriched_for_all_methods_and_seeded_apis(db_session: Sess
     assert "Authorization: Bearer <PUBLIC_KEY>:<PRIVATE_KEY>" == flouci.auth_passport["header"]
     assert flouci.rest_doctor_report["score"] is None
 
+    self_check = db_session.scalar(select(ApiEntry).where(ApiEntry.slug == "dalil-catalog-api"))
+    assert self_check is not None
+    assert self_check.definition_format == "openapi"
+    assert "self-check" in self_check.tags
+    assert self_check.rest_doctor_report["status"] == "analyzed"
+    assert isinstance(self_check.rest_doctor_report["score"], int)
+    assert len(self_check.rest_doctor_report["checks"]) == 5
+    assert len(self_check.rest_doctor_report["reasons"]) == 5
+
 
 def test_missing_api_board_capture_dedup_voting_and_fulfillment(
     client: TestClient,
@@ -238,11 +247,28 @@ def test_missing_api_board_capture_dedup_voting_and_fulfillment(
     assert created.json()["votes"] == 1
     assert created.json()["status"] == "open"
 
-    # 2. Case/whitespace-insensitive duplicate bumps vote count instead of creating duplicate row
-    bumped = client.post("/api/v1/search-requests", json={"query_text": "  steg   electricity billing "})
+    # 2. Anonymous duplicate request must NOT increase vote count (stays 1)
+    anon_dup = client.post("/api/v1/search-requests", json={"query_text": "  steg   electricity billing "})
+    assert anon_dup.status_code == 200
+    assert anon_dup.json()["id"] == req_id
+    assert anon_dup.json()["votes"] == 1
+
+    # 2b. Signed-in user submitting the same query via POST /search-requests counts once (1 -> 2), repeat stays 2
+    bumped = client.post(
+        "/api/v1/search-requests",
+        headers={"Authorization": f"Bearer {user2_tok}"},
+        json={"query_text": "  steg   electricity billing "},
+    )
     assert bumped.status_code == 200
     assert bumped.json()["id"] == req_id
     assert bumped.json()["votes"] == 2
+    bumped_repeat = client.post(
+        "/api/v1/search-requests",
+        headers={"Authorization": f"Bearer {user2_tok}"},
+        json={"query_text": "steg electricity billing"},
+    )
+    assert bumped_repeat.status_code == 200
+    assert bumped_repeat.json()["votes"] == 2
 
     # 3. Unauthenticated user cannot call /votes directly
     assert client.post(f"/api/v1/search-requests/{req_id}/votes").status_code == 401

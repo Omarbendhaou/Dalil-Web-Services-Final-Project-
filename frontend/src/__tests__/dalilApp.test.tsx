@@ -772,13 +772,22 @@ describe("Dalil Frontend (Step 7)", () => {
     expect(screen.getByText("All declared URLs use https://.")).toBeInTheDocument();
     expect(screen.getByText("Missing explicit 4xx error responses.")).toBeInTheDocument();
 
-    // 2. Zero-result search logs to Missing-API Board and displays notice
+    // 2. Zero-result search does NOT auto-submit; clicking "Request this API" records it cleanly
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     await user.click(within(nav).getByRole("link", { name: "Catalog" }));
     await user.type(await screen.findByRole("searchbox"), "steg billing");
     await user.click(screen.getByRole("button", { name: "Search" }));
+    const reqBtn = await screen.findByRole("button", { name: "Request this API" });
     expect(
-      await screen.findByText(/zero-result search was added as a vote on the Missing-API Board/i)
+      fetchMock.mock.calls.some(
+        ([callUrl, callInit]) =>
+          String(callUrl) === "/api/v1/search-requests" &&
+          (callInit as RequestInit | undefined)?.method === "POST"
+      )
+    ).toBe(false);
+    await user.click(reqBtn);
+    expect(
+      await screen.findByText(/zero-result search was recorded on the Missing-API Board/i)
     ).toBeInTheDocument();
 
     // 3. Missing-API Board page upvoting
@@ -842,7 +851,7 @@ describe("Dalil Frontend (Step 7)", () => {
     ).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute("dir", "ltr");
 
-    // Arabic -> RTL enabled automatically
+    // Arabic -> RTL enabled automatically + category/filter labels translated
     await user.selectOptions(screen.getByLabelText("Langue"), "ar");
     expect(document.documentElement).toHaveAttribute("dir", "rtl");
     expect(document.documentElement).toHaveAttribute("lang", "ar");
@@ -851,6 +860,11 @@ describe("Dalil Frontend (Step 7)", () => {
         name: /أخبرنا بما تريد بناءه في تونس/i,
       })
     ).toBeInTheDocument();
+    expect(screen.getByText("تصفية")).toBeInTheDocument();
+    expect(screen.getByText("شبكة")).toBeInTheDocument();
+    expect(
+      screen.getAllByText("الحكومة والبيانات المفتوحة").length
+    ).toBeGreaterThanOrEqual(2);
 
     // Spanish
     await user.selectOptions(screen.getByLabelText("اللغة"), "es");
@@ -876,5 +890,80 @@ describe("Dalil Frontend (Step 7)", () => {
     // OAuth callback completes sign-in cleanly
     renderApp("/auth/callback/google?code=google_code_1&state=valid_state_123456");
     expect(await screen.findByText("oauth-dev@dalil.tn")).toBeInTheDocument();
+  });
+
+  it("supports My Submissions page with status, edit link, and delete", async () => {
+    const user = userEvent.setup();
+    const ownerUser: User = {
+      id: "user-mine",
+      email: "mine@dalil.tn",
+      full_name: "Mine Owner",
+      role: "provider",
+      oauth_provider: "local",
+      preferred_lang: "en",
+      is_active: true,
+      created_at: "2026-12-27T10:00:00+00:00",
+    };
+    window.localStorage.setItem("dalil_access_token", "mine-tok");
+    window.localStorage.setItem("dalil_user", JSON.stringify(ownerUser));
+
+    let items: ApiEntry[] = [
+      {
+        ...LIVE_API,
+        id: "api-mine-1",
+        owner_id: "user-mine",
+        name: "My Pending Tunisian API",
+        slug: "my-pending-api",
+        status: "pending",
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/me") return mockJsonResponse(ownerUser);
+        if (url.startsWith("/api/v1/meta/filters")) return mockJsonResponse(FILTER_META);
+        if (url.startsWith("/api/v1/apis?") && url.includes("mine=true")) {
+          return mockJsonResponse({
+            items,
+            total: items.length,
+            page: 1,
+            page_size: 50,
+            total_pages: 1,
+            _links: {},
+          });
+        }
+        if (url === "/api/v1/apis/my-pending-api" && init?.method === "DELETE") {
+          items = [];
+          return new Response(null, { status: 204 });
+        }
+        return mockJsonResponse({
+          items: [LIVE_API],
+          total: 1,
+          page: 1,
+          page_size: 12,
+          total_pages: 1,
+          _links: {},
+        });
+      })
+    );
+
+    renderApp("/my-submissions");
+    expect(await screen.findByText("My Pending Tunisian API")).toBeInTheDocument();
+    expect(screen.getAllByText("Pending").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("link", { name: "Edit" })).toHaveAttribute(
+      "href",
+      "/apis/my-pending-api?edit=1"
+    );
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    expect(
+      await screen.findByText(/"My Pending Tunisian API" has been deleted/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/You have not submitted any APIs yet/i)
+    ).toBeInTheDocument();
   });
 });

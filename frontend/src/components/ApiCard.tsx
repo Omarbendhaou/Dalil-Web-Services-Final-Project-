@@ -1,6 +1,6 @@
 import { ArrowRight, Globe } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useTranslation } from "../i18n";
+import { translateCategory, useTranslation } from "../i18n";
 import { isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry } from "../types/api";
 import { ProofBadge } from "./ProofBadge";
@@ -14,13 +14,14 @@ interface ApiCardProps {
 export function ApiCard({ api, layout }: ApiCardProps) {
   const { t } = useTranslation();
   const safeLogo = isSafeHttpUrl(api.logo_url) ? api.logo_url : null;
+  const isSelfCheck = api.tags.includes("self-check");
 
   const metaBadges = (
     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
       <span className="rounded-md bg-canvas px-2 py-0.5 text-ink border border-hairline">
-        {api.category}
+        {translateCategory(t, api.category)}
       </span>
-      <span className="rounded-md bg-canvas px-2 py-0.5 text-stone border border-hairline">
+      <span dir="ltr" className="rounded-md bg-canvas px-2 py-0.5 text-stone border border-hairline">
         {api.platform} · {api.environment}
       </span>
       <span
@@ -34,6 +35,11 @@ export function ApiCard({ api, layout }: ApiCardProps) {
           ? t("catalog.officialBadge")
           : t("catalog.thirdPartyBadge")}
       </span>
+      {isSelfCheck && (
+        <span className="rounded-md bg-emeraldProof-soft px-2 py-0.5 font-semibold text-emeraldProof">
+          {t("catalog.selfCheckBadge")}
+        </span>
+      )}
       {!api.is_verified_source && (
         <span className="rounded-md bg-saffron-soft px-2 py-0.5 font-semibold text-saffron">
           {t("catalog.unverifiedNotice")}
