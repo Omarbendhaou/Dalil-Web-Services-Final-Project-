@@ -1,0 +1,159 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { arMessages } from "./ar";
+import { enMessages } from "./en";
+import { esMessages } from "./es";
+import { frMessages } from "./fr";
+import { itMessages } from "./it";
+
+export type LanguageCode = "en" | "fr" | "ar" | "es" | "it";
+
+type DeepStringify<T> = T extends string
+  ? string
+  : { [K in keyof T]: DeepStringify<T[K]> };
+
+export type MessageCatalog = DeepStringify<typeof enMessages>;
+
+type NestedKeyOf<T> = T extends string
+  ? never
+  : {
+      [K in keyof T & string]: T[K] extends string
+        ? K
+        : `${K}.${NestedKeyOf<T[K]>}`;
+    }[keyof T & string];
+
+export type TranslationKey = NestedKeyOf<typeof enMessages>;
+
+export const SUPPORTED_LANGUAGES: {
+  code: LanguageCode;
+  label: string;
+  nativeName: string;
+}[] = [
+  { code: "en", label: "English", nativeName: "English" },
+  { code: "fr", label: "French", nativeName: "Français" },
+  { code: "ar", label: "Arabic", nativeName: "العربية" },
+  { code: "es", label: "Spanish", nativeName: "Español" },
+  { code: "it", label: "Italian", nativeName: "Italiano" },
+];
+
+const CATALOGS: Record<LanguageCode, MessageCatalog> = {
+  en: enMessages,
+  fr: frMessages,
+  ar: arMessages,
+  es: esMessages,
+  it: itMessages,
+};
+
+const LANG_STORAGE_KEY = "dalil_lang";
+
+interface I18nContextValue {
+  lang: LanguageCode;
+  dir: "ltr" | "rtl";
+  setLang: (lang: LanguageCode) => void;
+  t: (key: TranslationKey, vars?: Record<string, string | number>) => string;
+}
+
+function isSupportedLanguage(value: string | null): value is LanguageCode {
+  return (
+    value === "en" ||
+    value === "fr" ||
+    value === "ar" ||
+    value === "es" ||
+    value === "it"
+  );
+}
+
+function detectInitialLang(): LanguageCode {
+  try {
+    const stored = window.localStorage.getItem(LANG_STORAGE_KEY);
+    if (isSupportedLanguage(stored)) {
+      return stored;
+    }
+    const rawUser = window.localStorage.getItem("dalil_user");
+    if (rawUser) {
+      const parsed = JSON.parse(rawUser) as { preferred_lang?: string };
+      if (parsed?.preferred_lang && isSupportedLanguage(parsed.preferred_lang)) {
+        return parsed.preferred_lang;
+      }
+    }
+  } catch {
+    // Fallback to English
+  }
+  return "en";
+}
+
+function lookup(obj: Record<string, unknown>, path: string): string {
+  const parts = path.split(".");
+  let current: unknown = obj;
+  for (const part of parts) {
+    if (current && typeof current === "object" && part in current) {
+      current = (current as Record<string, unknown>)[part];
+    } else {
+      return path;
+    }
+  }
+  return typeof current === "string" ? current : path;
+}
+
+function interpolate(
+  template: string,
+  vars?: Record<string, string | number>
+): string {
+  if (!vars) return template;
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, key: string) =>
+    key in vars ? String(vars[key]) : `{{${key}}}`
+  );
+}
+
+const I18nContext = createContext<I18nContextValue>({
+  lang: "en",
+  dir: "ltr",
+  setLang: () => {},
+  t: (key, vars) => interpolate(lookup(enMessages, key), vars),
+});
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<LanguageCode>(() => detectInitialLang());
+  const dir: "ltr" | "rtl" = lang === "ar" ? "rtl" : "ltr";
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dir;
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage failures
+    }
+  }, [lang, dir]);
+
+  const setLang = useCallback((nextLang: LanguageCode) => {
+    setLangState(nextLang);
+  }, []);
+
+  const t = useCallback(
+    (key: TranslationKey, vars?: Record<string, string | number>) => {
+      const catalog = CATALOGS[lang] ?? enMessages;
+      return interpolate(
+        lookup(catalog as unknown as Record<string, unknown>, key),
+        vars
+      );
+    },
+    [lang]
+  );
+
+  return (
+    <I18nContext.Provider value={{ lang, dir, setLang, t }}>
+      {children}
+    </I18nContext.Provider>
+  );
+}
+
+export function useTranslation() {
+  return useContext(I18nContext);
+}

@@ -1,0 +1,48 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Local SQLite databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Runtime logs
+logs/
+backend/logs/
+
+# Frontend (for upcoming UI step)
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local-only conversation log & course reference PDFs
+conversation_log.md
+/API Project.pdf
+/Chap1 (WebServices)- Background.pdf
+/Chap2 (WebServices)- Web 2.0 & RESTful Web Services.pdf
+/Chap3 (WebServices)- APIs & Authentication.pdf
+/Project Name _ Dalil specifications.pdf

@@ -1,0 +1,329 @@
+"""Tests for Step 3: auth, Argon2id hashing, short-lived/expired JWTs, RBAC, rate limits, admin env bootstrap."""
+
+from datetime import timedelta
+
+from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import require_roles
+from app.core.bootstrap import ensure_admin_from_env
+from app.core.config import Settings, get_settings
+from app.core.errors import AppError
+from app.core.security import create_access_token, hash_password, verify_password
+from app.models.tables import User
+
+
+def _register(client: TestClient, email: str, password: str = "DalilPass123!", full_name: str = "Amira Ben Ali"):
+    return client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": password, "full_name": full_name, "preferred_lang": "fr"},
+    )
+
+
+def test_register_hashes_password_and_defaults_to_provider(client: TestClient, db_session: Session) -> None:
+    """Register creates a provider with Argon2id hash, no plaintext leakage, and no-store headers."""
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "Dev@Dalil.TN",
+            "password": "StrongPassword123",
+            "full_name": "Youssef",
+            "role": "admin",  # Client must NOT be able to self-assign admin
+        },
+    )
+    assert resp.status_code == 201
+    assert resp.headers["cache-control"] == "no-store"
+    assert resp.headers["pragma"] == "no-cache"
+    assert "content-security-policy" in resp.headers
+
+    data = resp.json()
+    assert data["token_type"] == "bearer"
+    assert data["expires_in"] == 900
+    assert data["user"]["email"] == "dev@dalil.tn"
+    assert data["user"]["role"] == "provider"
+    assert "password_hash" not in data["user"]
+
+    stored = db_session.scalar(select(User).where(User.email == "dev@dalil.tn"))
+    assert stored is not None
+    assert stored.password_hash is not None
+    assert stored.password_hash.startswith("$argon2")
+    assert stored.password_hash != "StrongPassword123"
+    assert verify_password("StrongPassword123", stored.password_hash)
+
+    # Duplicate email returns standard 409 JSON error
+    dup = _register(client, "dev@dalil.tn")
+    assert dup.status_code == 409
+    assert dup.json()["error"]["code"] == "email_already_registered"
+
+
+def test_weak_password_returns_consistent_validation_error(client: TestClient) -> None:
+    """Pydantic 422 errors use Dalil's standard {error: {code, message, details}} structure."""
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={"email": "weak@dalil.tn", "password": "short"},
+    )
+    assert resp.status_code == 422
+    payload = resp.json()
+    assert payload["error"]["code"] == "validation_error"
+    assert isinstance(payload["error"]["details"], list)
+
+
+def test_wrong_password_and_unknown_email_return_401(client: TestClient) -> None:
+    """Login rejects wrong passwords and unknown emails with uniform 401 JSON errors."""
+    reg = _register(client, "sara@dalil.tn", "CorrectHorse99")
+    assert reg.status_code == 201
+
+    wrong_pw = client.post(
+        "/api/v1/auth/login",
+        json={"email": "sara@dalil.tn", "password": "WrongPassword99"},
+    )
+    assert wrong_pw.status_code == 401
+    assert wrong_pw.headers["www-authenticate"] == "Bearer"
+    assert wrong_pw.json()["error"]["code"] == "invalid_credentials"
+
+    unknown = client.post(
+        "/api/v1/auth/login",
+        json={"email": "nobody@dalil.tn", "password": "WrongPassword99"},
+    )
+    assert unknown.status_code == 401
+    assert unknown.json()["error"]["code"] == "invalid_credentials"
+
+
+def test_expired_and_wrong_type_tokens_rejected(client: TestClient, db_session: Session) -> None:
+    """Expired access tokens and refresh-as-access tokens are rejected with 401."""
+    reg = _register(client, "tokenuser@dalil.tn")
+    assert reg.status_code == 201
+    tokens = reg.json()
+    user_id = tokens["user"]["id"]
+
+    expired_token, _ = create_access_token(
+        user_id=user_id,
+        role="provider",
+        expires_delta=timedelta(seconds=-10),
+    )
+    expired_resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {expired_token}"},
+    )
+    assert expired_resp.status_code == 401
+    assert expired_resp.json()["error"]["code"] == "token_expired"
+
+    # Refresh token must not be accepted as an access token
+    wrong_type_resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {tokens['refresh_token']}"},
+    )
+    assert wrong_type_resp.status_code == 401
+    assert wrong_type_resp.json()["error"]["code"] == "invalid_token_type"
+
+
+def test_refresh_rotation_and_logout_revocation(client: TestClient) -> None:
+    """Refresh rotates tokens and invalidates the previous refresh token; logout revokes all."""
+    reg = _register(client, "rotate@dalil.tn")
+    assert reg.status_code == 201
+    first_refresh = reg.json()["refresh_token"]
+    first_access = reg.json()["access_token"]
+
+    refreshed = client.post("/api/v1/auth/refresh", json={"refresh_token": first_refresh})
+    assert refreshed.status_code == 200
+    assert refreshed.headers["cache-control"] == "no-store"
+    second_refresh = refreshed.json()["refresh_token"]
+    assert second_refresh != first_refresh
+
+    # Replaying old refresh token fails
+    replay = client.post("/api/v1/auth/refresh", json={"refresh_token": first_refresh})
+    assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "invalid_or_revoked_refresh_token"
+
+    # Logout revokes second_refresh
+    logout_resp = client.post(
+        "/api/v1/auth/logout",
+        headers={"Authorization": f"Bearer {first_access}"},
+    )
+    assert logout_resp.status_code == 204
+
+    after_logout = client.post("/api/v1/auth/refresh", json={"refresh_token": second_refresh})
+    assert after_logout.status_code == 401
+
+
+def test_admin_bootstrap_from_env_and_rbac_forbidden_actions(
+    client: TestClient, db_session: Session
+) -> None:
+    """Admin is safely created from env vars; visitor and provider are forbidden from admin routes."""
+    env_settings = Settings(
+        DATABASE_URL="sqlite:///:memory:",
+        ADMIN_EMAIL="admin@dalil.tn",
+        ADMIN_PASSWORD="AdminSuperSecurePassword2027",
+        ADMIN_FULL_NAME="Lead Admin",
+    )
+    created = ensure_admin_from_env(db_session, env_settings)
+    assert created is True
+    # Idempotent second call does not recreate
+    assert ensure_admin_from_env(db_session, env_settings) is False
+
+    # Weak admin password must raise ValueError
+    with pytest.raises(ValueError):
+        ensure_admin_from_env(
+            db_session,
+            Settings(ADMIN_EMAIL="weakadmin@dalil.tn", ADMIN_PASSWORD="short"),
+        )
+
+    # 1. Unauthenticated visitor -> 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert client.get("/api/v1/admin/users").status_code == 401
+
+    # 2. Provider user -> 403 on admin endpoint
+    prov_reg = _register(client, "prov@dalil.tn", "ProviderPass123")
+    prov_token = prov_reg.json()["access_token"]
+    prov_id = prov_reg.json()["user"]["id"]
+
+    forbidden_prov = client.get(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {prov_token}"},
+    )
+    assert forbidden_prov.status_code == 403
+    assert forbidden_prov.json()["error"]["code"] == "insufficient_permissions"
+
+    # 3. Admin signs in -> 200 on admin endpoint and can set role to visitor
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@dalil.tn", "password": "AdminSuperSecurePassword2027"},
+    )
+    assert admin_login.status_code == 200
+    admin_token = admin_login.json()["access_token"]
+
+    list_resp = client.get(
+        "/api/v1/admin/users",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert list_resp.status_code == 200
+    assert list_resp.json()["total"] == 2
+
+    demote_resp = client.patch(
+        f"/api/v1/admin/users/{prov_id}/role",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"role": "visitor"},
+    )
+    assert demote_resp.status_code == 200
+    assert demote_resp.json()["role"] == "visitor"
+
+    # Re-login as visitor user -> forbidden on admin endpoint and provider-only dependency
+    vis_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "prov@dalil.tn", "password": "ProviderPass123"},
+    )
+    vis_token = vis_login.json()["access_token"]
+    assert (
+        client.get(
+            "/api/v1/admin/users",
+            headers={"Authorization": f"Bearer {vis_token}"},
+        ).status_code
+        == 403
+    )
+
+    visitor_obj = db_session.scalar(select(User).where(User.email == "prov@dalil.tn"))
+    provider_guard = require_roles("provider", "admin")
+    with pytest.raises(AppError) as exc_info:
+        provider_guard(current_user=visitor_obj)
+    assert exc_info.value.status_code == 403
+
+    # Admin cannot demote self
+    admin_id = admin_login.json()["user"]["id"]
+    self_demote = client.patch(
+        f"/api/v1/admin/users/{admin_id}/role",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={"role": "provider"},
+    )
+    assert self_demote.status_code == 400
+    assert self_demote.json()["error"]["code"] == "cannot_demote_self"
+
+
+def test_rate_limit_blocks_excessive_login_attempts(client: TestClient) -> None:
+    """Exceeding RATE_LIMIT_AUTH_PER_MINUTE on /login returns 429 with Retry-After."""
+    limit = get_settings().RATE_LIMIT_AUTH_PER_MINUTE
+    for _ in range(limit):
+        resp = client.post(
+            "/api/v1/auth/login",
+            json={"email": "ratelimit@dalil.tn", "password": "WrongPassword99"},
+        )
+        assert resp.status_code == 401
+
+    blocked = client.post(
+        "/api/v1/auth/login",
+        json={"email": "ratelimit@dalil.tn", "password": "WrongPassword99"},
+    )
+    assert blocked.status_code == 429
+    assert "retry-after" in blocked.headers
+    assert blocked.json()["error"]["code"] == "rate_limit_exceeded"
+
+
+def test_refuses_missing_default_or_example_jwt_secret_and_never_auto_promotes_admin(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """App refuses weak/missing/example secrets in any env and never auto-promotes existing users."""
+    from app.main import app as fastapi_app
+
+    for bad_secret in (
+        "",
+        "short",
+        "dev_only_secret_change_before_production",
+        "change_me_to_a_random_32_plus_char_secret",
+        "example_key_that_looks_long_enough_but_is_placeholder",
+    ):
+        for env_name in ("development", "production", "test"):
+            with pytest.raises(RuntimeError):
+                Settings(
+                    APP_ENV=env_name,
+                    JWT_SECRET_KEY=bad_secret,
+                    DATABASE_URL="sqlite:///:memory:",
+                ).validate_security_settings()
+
+    # PostgreSQL default/empty password is also refused
+    with pytest.raises(RuntimeError):
+        Settings(
+            APP_ENV="development",
+            JWT_SECRET_KEY="a_valid_non_default_random_secret_over_32_chars",
+            DATABASE_URL="postgresql+psycopg://dalil:change_me_set_strong_db_password@db:5432/dalil",
+        ).validate_security_settings()
+
+    # Lifespan startup itself refuses missing/placeholder JWT_SECRET_KEY
+    monkeypatch.setenv("JWT_SECRET_KEY", "change_me_to_a_random_32_plus_char_secret")
+    get_settings.cache_clear()
+    with pytest.raises(RuntimeError):
+        with TestClient(fastapi_app):
+            pass
+
+    # Existing normal account must NEVER be automatically promoted to admin
+    monkeypatch.setenv("JWT_SECRET_KEY", "pytest_only_non_production_random_key_9f8e7d6c5b4a3210")
+    get_settings.cache_clear()
+    _register(client, "existing-user@dalil.tn", "ExistingPass123")
+    promoted = ensure_admin_from_env(
+        db_session,
+        Settings(
+            DATABASE_URL="sqlite:///:memory:",
+            JWT_SECRET_KEY="pytest_only_non_production_random_key_9f8e7d6c5b4a3210",
+            ADMIN_EMAIL="existing-user@dalil.tn",
+            ADMIN_PASSWORD="AdminSuperSecurePassword2027",
+        ),
+    )
+    assert promoted is False
+    existing_obj = db_session.scalar(select(User).where(User.email == "existing-user@dalil.tn"))
+    assert existing_obj is not None
+    assert existing_obj.role == "provider"
+
+
+def test_null_bytes_rejected_in_url_and_json_body(client: TestClient) -> None:
+    """Requests with null bytes in query strings or JSON payloads return 422 invalid_null_byte."""
+    bad_query = client.get("/api/v1/apis?q=test%00drop")
+    assert bad_query.status_code == 422
+    assert bad_query.json()["error"]["code"] == "invalid_null_byte"
+
+    bad_body = client.post(
+        "/api/v1/auth/login",
+        content=b'{"email":"user\\u0000@dalil.tn","password":"Password123"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_body.status_code == 422
+    assert bad_body.json()["error"]["code"] == "invalid_null_byte"
