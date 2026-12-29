@@ -75,7 +75,9 @@ async function main() {
   // 6. Optional admin E2E check when CI admin env is configured
   if (ADMIN_EMAIL && ADMIN_PASSWORD) {
     await page.getByRole("button", { name: "Sign Out" }).click();
-    await page.goto(`${BASE_URL}/auth`, { waitUntil: "networkidle" });
+    await page.getByRole("link", { name: "Sign In" }).waitFor();
+    await page.getByRole("link", { name: "Sign In" }).click();
+    await page.waitForSelector("#auth-email");
     await page.fill("#auth-email", ADMIN_EMAIL);
     await page.fill("#auth-password", ADMIN_PASSWORD);
     await page.getByRole("button", { name: "Sign In" }).click();

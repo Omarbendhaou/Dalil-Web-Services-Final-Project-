@@ -8,7 +8,7 @@ import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus, User, UserRole } from "../types/api";
 
 export function AdminPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { t } = useTranslation();
   const [section, setSection] = useState<"moderation" | "users">("moderation");
   const [statusFilter, setStatusFilter] = useState<ApiStatus>("pending");
@@ -23,6 +23,9 @@ export function AdminPage() {
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const loadQueue = useCallback(async () => {
+    if (authLoading) {
+      return;
+    }
     if (!user || user.role !== "admin") {
       setLoading(false);
       return;
@@ -45,7 +48,7 @@ export function AdminPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, section, statusFilter, usersPage, t]);
+  }, [authLoading, user, section, statusFilter, usersPage, t]);
 
   useEffect(() => {
     void loadQueue();

@@ -8,7 +8,7 @@ import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
 import type { ApiEntry, ApiStatus } from "../types/api";
 
 export function MySubmissionsPage() {
-  const { user, changePassword, deleteAccount } = useAuth();
+  const { user, loading: authLoading, changePassword, deleteAccount } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
 
@@ -35,6 +35,9 @@ export function MySubmissionsPage() {
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const loadMine = useCallback(async () => {
+    if (authLoading) {
+      return;
+    }
     if (!user) {
       setLoading(false);
       return;
@@ -55,7 +58,7 @@ export function MySubmissionsPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, statusFilter, t]);
+  }, [authLoading, user, statusFilter, t]);
 
   useEffect(() => {
     void loadMine();
