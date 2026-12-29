@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const BASE_URL = (process.env.DALIL_E2E_URL || "http://127.0.0.1:5173").replace(/\/+$/, "");
+const ADMIN_EMAIL = process.env.DALIL_E2E_ADMIN_EMAIL || "";
+const ADMIN_PASSWORD = process.env.DALIL_E2E_ADMIN_PASSWORD || "";
 
 async function main() {
   const browser = await chromium.launch({ headless: true });
@@ -56,14 +58,47 @@ async function main() {
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector(`text=${uniqueEmail}`);
 
-  // 4. Unknown route renders 404 fallback
+  // 4. Submit a Missing-API request and verify Postgres persistence across reload
+  const missingQuery = `STEG E2E Billing API ${Date.now()}`;
+  await page.goto(`${BASE_URL}/missing-apis`, { waitUntil: "networkidle" });
+  await page.fill("#missing-api-input", missingQuery);
+  await page.getByRole("button", { name: "Submit Request" }).click();
+  await page.waitForSelector(`text=${missingQuery}`);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector(`text=${missingQuery}`);
+
+  // 5. Inspect Dalil Self-Check detail page + REST Doctor score
+  await page.goto(`${BASE_URL}/apis/dalil-catalog-api`, { waitUntil: "networkidle" });
+  const detailText = await page.innerText("body");
+  assert(detailText.includes("REST Doctor"), "Expected REST Doctor card on detail page");
+
+  // 6. Optional admin E2E check when CI admin env is configured
+  if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+    await page.getByRole("button", { name: "Sign Out" }).click();
+    await page.goto(`${BASE_URL}/auth`, { waitUntil: "networkidle" });
+    await page.fill("#auth-email", ADMIN_EMAIL);
+    await page.fill("#auth-password", ADMIN_PASSWORD);
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.waitForSelector(`text=${ADMIN_EMAIL}`);
+
+    await page.goto(`${BASE_URL}/admin`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "Users & Roles" }).click();
+    await page.waitForSelector(`text=${uniqueEmail}`);
+  }
+
+  // 7. Unknown route renders 404 fallback
   await page.goto(`${BASE_URL}/does-not-exist-e2e`, { waitUntil: "networkidle" });
   const notFoundText = await page.innerText("body");
   assert(notFoundText.includes("Page not found"), "Expected 404 fallback page");
 
-  // 5. OpenAPI docs proxy check through Nginx
+  // 8. OpenAPI docs proxy check through Nginx (with Swagger UI CSP allowance)
   const docsResp = await page.request.get(`${BASE_URL}/docs`);
   assert.equal(docsResp.status(), 200, "Expected /docs proxy to return 200");
+  const docsCsp = docsResp.headers()["content-security-policy"] || "";
+  assert(
+    docsCsp.includes("cdn.jsdelivr.net"),
+    "Expected /docs location CSP to allow Swagger UI CDN assets"
+  );
 
   assert.equal(pageErrors.length, 0, `Unexpected page errors: ${pageErrors.join("; ")}`);
   assert.equal(consoleErrors.length, 0, `Unexpected console errors: ${consoleErrors.join("; ")}`);

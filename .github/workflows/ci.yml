@@ -106,6 +106,8 @@ jobs:
           POSTGRES_PASSWORD=PgPass1122
           JWT_SECRET_KEY=ci_only_compose_e2e_secret_minimum_32_characters_dalil
           DATABASE_URL=postgresql+psycopg://dalil:PgPass1122@db:5432/dalil
+          ADMIN_EMAIL=e2e-admin@dalil.tn
+          ADMIN_PASSWORD=AdminPass1122
           ENABLE_SCHEDULED_CHECKS=false
           EOF
           docker compose --env-file .env.ci up --build -d
@@ -120,6 +122,9 @@ jobs:
           exit 1
 
       - name: Run Playwright headless Chromium E2E smoke test
+        env:
+          DALIL_E2E_ADMIN_EMAIL: e2e-admin@dalil.tn
+          DALIL_E2E_ADMIN_PASSWORD: AdminPass1122
         run: |
           mkdir -p /tmp/pw-runner
           cp "${GITHUB_WORKSPACE}/frontend/e2e/smoke.mjs" /tmp/pw-runner/smoke.mjs

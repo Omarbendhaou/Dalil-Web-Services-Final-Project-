@@ -465,14 +465,16 @@ def seed_tunisian_apis(db: Session) -> int:
                 existing.source_reference = item["source_reference"]
                 existing.auth_passport = enriched_passport
                 updated = True
-            existing.auth_passport = build_auth_passport(
+            rebuilt_passport = build_auth_passport(
                 auth_method=existing.auth_method,
                 definition_url=existing.definition_url,
                 base_url=existing.base_url,
                 definition_format=existing.definition_format,
                 existing=existing.auth_passport or item.get("auth_passport"),
             )
-            updated = True
+            if existing.auth_passport != rebuilt_passport:
+                existing.auth_passport = rebuilt_passport
+                updated = True
             if not existing.rest_doctor_report:
                 existing.rest_doctor_report = initial_doctor
                 updated = True

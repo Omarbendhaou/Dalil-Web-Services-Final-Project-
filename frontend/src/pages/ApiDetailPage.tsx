@@ -29,7 +29,7 @@ import {
   translateStatus,
   useTranslation,
 } from "../i18n";
-import { ApiRequestError, dalilApi, isSafeHttpUrl } from "../lib/apiClient";
+import { ApiRequestError, dalilApi, isHttpsUrl, isSafeHttpUrl } from "../lib/apiClient";
 import { localizeGithubProves, localizeProofTested } from "../lib/localizeDetails";
 import { formatUtcTimestamp, formatWindowDuration } from "../lib/proofFormat";
 import type {
@@ -155,7 +155,7 @@ export function ApiDetailPage() {
     dalilApi
       .getFilterMeta()
       .then(setMeta)
-      .catch(() => {});
+      .catch(() => { });
   }, [loadAll]);
 
   const canManage =
@@ -238,18 +238,31 @@ export function ApiDetailPage() {
   const handleEditSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!api) return;
-    setEditSaving(true);
     setEditError(null);
     setEditSuccess(null);
+
+    if (
+      !isHttpsUrl(editDefUrl.trim()) ||
+      (editBaseUrl.trim() && !isHttpsUrl(editBaseUrl.trim()))
+    ) {
+      setEditError(t("publish.httpsRequiredError"));
+      return;
+    }
+    if (editDescription.trim().length < 150) {
+      setEditError(t("publish.shortDescriptionError"));
+      return;
+    }
+
+    setEditSaving(true);
     try {
       const parsedTags = editTags
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean);
       const updated = await dalilApi.updateApi(api.slug, {
-        name: editName,
-        definition_url: editDefUrl,
-        base_url: editBaseUrl || null,
+        name: editName.trim(),
+        definition_url: editDefUrl.trim(),
+        base_url: editBaseUrl.trim() || null,
         definition_format: editFormat,
         category: editCategory,
         platform: editPlatform,
@@ -257,7 +270,7 @@ export function ApiDetailPage() {
         auth_method: editAuthMethod,
         tags: parsedTags,
         github_repo: editGithubRepo.trim() || null,
-        description: editDescription,
+        description: editDescription.trim(),
       });
       setApi(updated);
       populateEditForm(updated);
@@ -625,11 +638,10 @@ export function ApiDetailPage() {
                     {translatePlatform(t, api.platform)} · {translateEnvironment(t, api.environment)}
                   </span>
                   <span
-                    className={`rounded-md px-2.5 py-0.5 font-semibold ${
-                      api.is_official
-                        ? "bg-cobalt-soft text-cobalt"
-                        : "border border-hairline bg-canvas text-stone"
-                    }`}
+                    className={`rounded-md px-2.5 py-0.5 font-semibold ${api.is_official
+                      ? "bg-cobalt-soft text-cobalt"
+                      : "border border-hairline bg-canvas text-stone"
+                      }`}
                   >
                     {api.is_official
                       ? t("catalog.officialBadge")
@@ -1055,58 +1067,58 @@ export function ApiDetailPage() {
               <p className="mt-4 text-sm text-stone">{t("detail.ratingsEmpty")}</p>
             ) : (
               <>
-              <ul className="mt-4 space-y-3">
-                {ratings.map((r) => (
-                  <li
-                    key={r.id}
-                    className="rounded-xl border border-hairline bg-canvas p-4"
-                  >
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="inline-flex items-center gap-1 font-bold text-ink">
-                        <Star
-                          className="h-3.5 w-3.5 fill-saffron text-saffron"
-                          aria-hidden="true"
-                        />
-                        {r.score} / 5
-                      </span>
-                      <span className="font-mono text-stone">
-                        {formatUtcTimestamp(r.created_at)}
-                      </span>
-                    </div>
-                    {r.comment && (
-                      <p className="mt-2 text-sm text-ink">{r.comment}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {ratingsTotalPages > 1 && (
-                <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-xs">
-                  <button
-                    type="button"
-                    disabled={ratingsPage <= 1}
-                    onClick={() => setRatingsPage((p) => Math.max(1, p - 1))}
-                    className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    {t("catalog.previousPage")}
-                  </button>
-                  <span className="font-mono text-stone tabular-nums">
-                    {t("catalog.pageSummary", {
-                      page: ratingsPage,
-                      totalPages: ratingsTotalPages,
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={ratingsPage >= ratingsTotalPages}
-                    onClick={() =>
-                      setRatingsPage((p) => Math.min(ratingsTotalPages, p + 1))
-                    }
-                    className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
-                  >
-                    {t("catalog.nextPage")}
-                  </button>
-                </div>
-              )}
+                <ul className="mt-4 space-y-3">
+                  {ratings.map((r) => (
+                    <li
+                      key={r.id}
+                      className="rounded-xl border border-hairline bg-canvas p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1 font-bold text-ink">
+                          <Star
+                            className="h-3.5 w-3.5 fill-saffron text-saffron"
+                            aria-hidden="true"
+                          />
+                          {r.score} / 5
+                        </span>
+                        <span className="font-mono text-stone">
+                          {formatUtcTimestamp(r.created_at)}
+                        </span>
+                      </div>
+                      {r.comment && (
+                        <p className="mt-2 text-sm text-ink">{r.comment}</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {ratingsTotalPages > 1 && (
+                  <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3 text-xs">
+                    <button
+                      type="button"
+                      disabled={ratingsPage <= 1}
+                      onClick={() => setRatingsPage((p) => Math.max(1, p - 1))}
+                      className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                    >
+                      {t("catalog.previousPage")}
+                    </button>
+                    <span className="font-mono text-stone tabular-nums">
+                      {t("catalog.pageSummary", {
+                        page: ratingsPage,
+                        totalPages: ratingsTotalPages,
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={ratingsPage >= ratingsTotalPages}
+                      onClick={() =>
+                        setRatingsPage((p) => Math.min(ratingsTotalPages, p + 1))
+                      }
+                      className="min-h-[34px] rounded-lg border border-hairline bg-canvas px-3 py-1 font-semibold text-ink disabled:opacity-40"
+                    >
+                      {t("catalog.nextPage")}
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </section>

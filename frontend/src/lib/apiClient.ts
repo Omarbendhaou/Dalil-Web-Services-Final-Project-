@@ -65,6 +65,16 @@ export function isSafeHttpUrl(rawUrl: string | null | undefined): boolean {
   }
 }
 
+export function isHttpsUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function getStoredUser(): User | null {
   try {
     const raw = window.localStorage.getItem(USER_KEY);

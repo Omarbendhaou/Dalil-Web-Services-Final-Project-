@@ -826,3 +826,26 @@ Fix all 5 items raised in the `19.6 / 20` strict evaluation (`fix them`).
 ### Tests & Verification
 - `backend\.venv\Scripts\python.exe -m pytest -v`: **67 passed in 57.65s** (`0` failures, `0` skipped, `0` warnings).
 - `npm test` (`frontend/`) & `npm run build` (`tsc -b && vite build`): running final pass + CI verification.
+
+
+---
+
+## Session 32 — 2026-12-29 — Final Polish (Nginx `/docs` CSP, `ApiDetailPage` Edit Validation Parity, Idempotent Seed Diff Check & Expanded E2E CI)
+
+### Request
+Fix all 4 final polish items (`fix those`).
+
+### Actions Taken
+1. **Nginx `/docs` Swagger CSP (`frontend/nginx.conf`):**
+   - Scoped a dedicated `Content-Security-Policy` (`cdn.jsdelivr.net` + `'unsafe-inline'`) inside `location = /docs` alongside security headers so Swagger UI loads interactively through Nginx without loosening `/` `'self'` CSP.
+2. **Inline Edit Validation Parity (`frontend/src/lib/apiClient.ts`, `PublishPage.tsx`, `ApiDetailPage.tsx`, `vite.config.ts`):**
+   - Extracted `isHttpsUrl` into `lib/apiClient.ts` and enforced client-side `https://` URL and 150-character description checks in `ApiDetailPage.tsx` (`handleEditSubmit`) matching `PublishPage.tsx`.
+   - Set `testTimeout: 15000` in `vite.config.ts` for long multi-step `userEvent` flows.
+3. **Seed No-Op Optimization (`backend/app/db/seed.py`):**
+   - Only set `updated = True` when `existing.auth_passport != rebuilt_passport`, avoiding unnecessary `UPDATE`s on clean restarts.
+4. **Expanded Real-Browser E2E Journey (`frontend/e2e/smoke.mjs`, `.github/workflows/ci.yml`):**
+   - Added `ADMIN_EMAIL` / `ADMIN_PASSWORD` to `browser-e2e` and expanded `smoke.mjs` to test Missing-API creation + reload persistence in PostgreSQL, `REST Doctor` on `/apis/dalil-catalog-api`, Admin sign-in + `Users & Roles` verification, and `/docs` Swagger CSP headers.
+
+### Tests & Verification
+- `backend\.venv\Scripts\python.exe -m pytest -v`: **67 passed** (`0` failures, `0` skipped, `0` warnings).
+- `npm test` (`frontend/`) & `npm run build` (`tsc -b && vite build`): verified prior to commit, followed by `gitleaks` & GitHub Actions CI Run `#12`.

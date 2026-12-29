@@ -10,7 +10,7 @@ import {
   translatePlatform,
   useTranslation,
 } from "../i18n";
-import { ApiRequestError, dalilApi } from "../lib/apiClient";
+import { ApiRequestError, dalilApi, isHttpsUrl } from "../lib/apiClient";
 import type {
   ApiEntry,
   ApiEnvironment,
@@ -65,7 +65,7 @@ export function PublishPage() {
           setCategory(data.categories[0]);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   if (!user) {
@@ -90,15 +90,6 @@ export function PublishPage() {
 
   const trimmedLength = description.trim().length;
   const remainingChars = Math.max(0, 150 - trimmedLength);
-
-  const isHttpsUrl = (raw: string): boolean => {
-    try {
-      const parsed = new URL(raw);
-      return parsed.protocol === "https:" && Boolean(parsed.hostname);
-    } catch {
-      return false;
-    }
-  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -450,16 +441,15 @@ export function PublishPage() {
                 {t("publish.descriptionLabel")}
               </label>
               <span
-                className={`font-mono text-xs tabular-nums ${
-                  remainingChars === 0 ? "text-emeraldProof" : "text-saffron"
-                }`}
+                className={`font-mono text-xs tabular-nums ${remainingChars === 0 ? "text-emeraldProof" : "text-saffron"
+                  }`}
               >
                 {remainingChars === 0
                   ? t("publish.charCountOk", { count: trimmedLength })
                   : t("publish.charCountRemaining", {
-                      count: trimmedLength,
-                      remaining: remainingChars,
-                    })}
+                    count: trimmedLength,
+                    remaining: remainingChars,
+                  })}
               </span>
             </div>
             <textarea
