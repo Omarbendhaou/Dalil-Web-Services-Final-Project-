@@ -801,3 +801,28 @@ Fix all 5 items raised in the `19.3 / 20` strict evaluation (`fix those`).
 - `backend\.venv\Scripts\python.exe -m pytest -v`: **66 passed in 49.76s** (`0` failures, `0` warnings).
 - `npm test` (`frontend/`): **14 passed (14)** (`vitest v5.1.2` in `25.19s`); `tsc -b && vite build` succeeded in `8.89s`.
 - Live Docker Compose verification (`docker compose -p dalil-smoke ... up --build -d` with PostgreSQL 16 + Redis 7 + FastAPI + Nginx on isolated ports `18000`/`15173`): `redis-cli ping` returned `PONG`, Alembic confirmed `0007_user_email_verified (head)` on `PostgresqlImpl`, `/api/v1/health` returned `{"status":"ok","database":"connected"}`, `/docs` returned `200`, and `/api/v1/apis` returned `SEEDED_APIS=11`.
+
+
+---
+
+## Session 31 — 2026-12-29 — Fifth-Pass Polish (Redis LLM Budget, `MCP_ALLOWED_HOSTS`, `PLAN.md` Sync, Client HTTPS Check & Playwright E2E CI)
+
+### Request
+Fix all 5 items raised in the `19.6 / 20` strict evaluation (`fix them`).
+
+### Actions Taken
+1. **Redis-Shared `DailyLlmBudget` (`backend/app/services/ai.py`):**
+   - Updated `DailyLlmBudget.try_consume` and `snapshot` to coordinate daily call and token counts via Redis `INCR` / `INCRBY` + 48h TTL when `REDIS_URL` is configured, falling back seamlessly to in-process thread-safe counters.
+   - Added `test_daily_llm_budget_uses_redis_when_configured` in `backend/tests/test_ai_and_ckan.py`.
+2. **Environment & Nginx Proxy Hygiene (`.env.example`, `docker-compose.yml`, `frontend/nginx.conf`, `backend/app/services/mailer.py`):**
+   - Documented `MCP_ALLOWED_HOSTS` and `RATE_LIMIT_AI_PER_MINUTE` in `.env.example` and wired both into `docker-compose.yml`.
+   - Updated `frontend/nginx.conf` (`proxy_set_header Host $http_host;`) so non-default external ports (such as `:5173`) pass cleanly to FastAPI's cookie CSRF `Host` check.
+   - Added structured `EMAIL_AUDIT` stdout logging inside `backend/app/services/mailer.py` (never logging tokens).
+3. **`docs/PLAN.md` Sync, Client HTTPS Validation & Playwright Real-Browser E2E CI (`docs/PLAN.md`, `PublishPage.tsx`, `i18n/*`, `frontend/e2e/smoke.mjs`, `.github/workflows/ci.yml`):**
+   - Synced `docs/PLAN.md` Sections 1 & 3 with all catalog filters/sorts, `0007_user_email_verified`, account self-service, and optional Redis 7 coordination.
+   - Added instant client-side `https://` validation for `definitionUrl`, `baseUrl`, and `logoUrl` on `PublishPage.tsx` across all 5 languages (`en`, `fr`, `ar`, `es`, `it`).
+   - Added real-browser headless Chromium smoke script (`frontend/e2e/smoke.mjs`) and the `browser-e2e` job in `.github/workflows/ci.yml` exercising the live Docker Compose stack (PostgreSQL + Redis + FastAPI + Nginx) for seeded catalog load, Arabic RTL direction, token-free `localStorage` across page reload, `404` route, and `/docs`.
+
+### Tests & Verification
+- `backend\.venv\Scripts\python.exe -m pytest -v`: **67 passed in 57.65s** (`0` failures, `0` skipped, `0` warnings).
+- `npm test` (`frontend/`) & `npm run build` (`tsc -b && vite build`): running final pass + CI verification.

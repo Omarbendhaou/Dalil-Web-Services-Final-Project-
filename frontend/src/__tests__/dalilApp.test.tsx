@@ -444,13 +444,22 @@ describe("Dalil Frontend (Step 7)", () => {
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     await user.click(within(nav).getByRole("link", { name: /Publish API/i }));
 
-    // Live 150-char counter rejects short description cleanly
+    // Client-side validation rejects non-HTTPS URLs before hitting API
     await user.type(screen.getByLabelText("API name"), "New Tunisian Payment API");
+    await user.type(
+      screen.getByLabelText(/Definition or primary HTTPS endpoint URL/i),
+      "http://insecure.example.tn/openapi.json"
+    );
+    await user.type(screen.getByLabelText(/Detailed description/i), "Too short");
+    await user.click(screen.getByRole("button", { name: /Submit for Admin Approval/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/valid https:\/\//i);
+
+    // Live 150-char counter rejects short description cleanly
+    await user.clear(screen.getByLabelText(/Definition or primary HTTPS endpoint URL/i));
     await user.type(
       screen.getByLabelText(/Definition or primary HTTPS endpoint URL/i),
       "https://pay.example.tn/openapi.json"
     );
-    await user.type(screen.getByLabelText(/Detailed description/i), "Too short");
     await user.click(screen.getByRole("button", { name: /Submit for Admin Approval/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/at least 150/i);
 

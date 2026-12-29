@@ -469,3 +469,42 @@ def test_owned_recipe_authorization_and_snippet_targets_api_base_not_docs_html(
         ).status_code
         == 200
     )
+
+
+def test_daily_llm_budget_uses_redis_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """DailyLlmBudget shares daily call/token counts across workers via Redis INCR."""
+    from app.services.ai import DailyLlmBudget
+
+    class FakeBudgetRedis:
+        def __init__(self) -> None:
+            self.counts: dict[str, int] = {}
+
+        def incr(self, key: str) -> int:
+            self.counts[key] = self.counts.get(key, 0) + 1
+            return self.counts[key]
+
+        def decr(self, key: str) -> int:
+            self.counts[key] = self.counts.get(key, 0) - 1
+            return self.counts[key]
+
+        def incrby(self, key: str, amount: int) -> int:
+            self.counts[key] = self.counts.get(key, 0) + amount
+            return self.counts[key]
+
+        def expire(self, _key: str, _ttl: int) -> None:
+            pass
+
+        def get(self, key: str):
+            val = self.counts.get(key)
+            return str(val) if val is not None else None
+
+    budget = DailyLlmBudget()
+    fake_redis = FakeBudgetRedis()
+    monkeypatch.setattr(budget, "_get_redis", lambda: fake_redis)
+
+    assert budget.try_consume(limit=2, estimated_tokens=120) == (True, 1)
+    assert budget.try_consume(limit=2, estimated_tokens=80) == (True, 2)
+    assert budget.try_consume(limit=2, estimated_tokens=50) == (False, 2)
+    assert budget.snapshot() == (2, 200)

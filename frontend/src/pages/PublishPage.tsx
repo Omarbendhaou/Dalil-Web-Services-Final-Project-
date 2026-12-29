@@ -91,10 +91,28 @@ export function PublishPage() {
   const trimmedLength = description.trim().length;
   const remainingChars = Math.max(0, 150 - trimmedLength);
 
+  const isHttpsUrl = (raw: string): boolean => {
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "https:" && Boolean(parsed.hostname);
+    } catch {
+      return false;
+    }
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setCreatedApi(null);
+
+    if (
+      !isHttpsUrl(definitionUrl.trim()) ||
+      (baseUrl.trim() && !isHttpsUrl(baseUrl.trim())) ||
+      (logoUrl.trim() && !isHttpsUrl(logoUrl.trim()))
+    ) {
+      setError(t("publish.httpsRequiredError"));
+      return;
+    }
 
     if (trimmedLength < 150) {
       setError(t("publish.shortDescriptionError"));

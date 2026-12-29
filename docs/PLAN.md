@@ -13,7 +13,7 @@
 
 ### Included in Release 1
 1. **API Catalog & Publish Workflow:** Submit an API (definition URL, format: OpenAPI/Swagger, API Blueprint, RAML, WADL, Google Discovery, Other; official vs. 3rd-party; name; optional logo URL; category; tags; min 150-char description) with admin approval (`pending` → `approved` / `rejected`).
-2. **Browse, Filter, Sort & View Toggle:** Filter by `category`, `platform`, `tags`, `environment` (dropdowns); sort by `name`, `newest`, `rating`, `reliability`; switch between **Grid** and **List** views.
+2. **Browse, Filter, Sort & View Toggle:** Filter by `category`, `platform`, `tags`, `environment`, `definition_format`, `auth_method`, `is_official`, and `verified_only`; sort by `name`, `newest`, `rating`, `reliability`, or `rest_doctor` (with verified sources prioritized by default); switch between **Grid** and **List** views synced with URL query parameters.
 3. **API Detail Page:** Live proof metrics (uptime %, average latency), **REST Doctor** score, **Auth Passport**, two equal ways to use the API—**Developer Quickstart** (copyable `curl` / Python / JavaScript snippets + sign-in guidance) and **AI Agent Setup** (copyable **MCP setup** snippet)—plus "Ask about this API".
 4. **Proof Engine (Scheduled Checks):** Periodic HTTP verification with visible historical logs showing exactly what was tested.
 5. **REST Doctor:** Static, explainable analysis of OpenAPI documents based on IT325 REST principles (HTTPS, status codes, `Content-Type`, no action verbs in paths, no state-changing `GET`s) without ever invoking unsafe endpoints.
@@ -25,7 +25,7 @@
    - Full **deterministic fallback** so all features work even without a `GEMINI_API_KEY`.
 8. **Missing-API Board:** Zero-result searches become votable community requests to reveal market demand.
 9. **MCP Server:** Exposes catalog search, proof retrieval, and Goal-to-Stack tools to AI agents.
-10. **Accounts & Security:** Email/password + OAuth 2.0 / OIDC (**Google** and **GitHub** via Authorization Code + PKCE). Roles: `visitor` (unauthenticated guest), `provider` (default role for signed-in users), `admin` (moderator).
+10. **Accounts, Self-Service & Security:** Email/password + OAuth 2.0 / OIDC (**Google** and **GitHub** via Authorization Code + PKCE), in-memory `access_token` + `HttpOnly` refresh cookies with `Origin`/`X-Requested-With` CSRF protection, email verification (`0007_user_email_verified`), single-use password reset, password change, account deletion, and paginated admin account role/status management. Roles: `visitor` (unauthenticated guest), `provider` (default role for signed-in users), `admin` (moderator).
 11. **Multilingual UI (5 Languages):** Translation-ready React interface starting with English (`en`) in Step 7, followed by French (`fr`), Arabic (`ar`, right-to-left `dir="rtl"`), Spanish (`es`), and Italian (`it`) in Step 11.
 
 ### Explicitly Deferred Beyond Release 1 (Business Plan / Release 2+)
@@ -61,7 +61,7 @@ flowchart LR
 | Layer | Choice | Justification |
 | :--- | :--- | :--- |
 | **Backend** | **Python 3.12 + FastAPI** | Native OpenAPI/Swagger generation (ties directly to the course), strict Pydantic validation, async `httpx` for scheduled checks, and first-class Python MCP SDK support. |
-| **Database** | **PostgreSQL 16 + SQLAlchemy + Alembic** | Persists across container restarts and optional cloud redeploys (unlike ephemeral local SQLite files), handles concurrent check writes safely, and supports `JSONB` for tags, reports, and recipes. SQLite in-memory/file is used only for fast isolated `pytest` runs. |
+| **Database & Cache** | **PostgreSQL 16 + Alembic (migrations `0001`–`0007`) + Optional Redis 7** | PostgreSQL persists across container restarts and cloud redeploys (`JSONB` support for tags, reports, and recipes); SQLite is used only for isolated `pytest` runs. Optional Redis 7 (`REDIS_URL`) shares rate limits, single-use OAuth/action JTIs, daily LLM cost budgets, and Proof scheduler locks across workers with bounded-memory fallback. |
 | **Frontend** | **React + TypeScript + Vite + Tailwind CSS** | Clean component model for Grid/List toggle, dropdown filters, AI side-panel drawer, accessible focus/keyboard states, and 5-language i18n with Arabic `RTL` layout. |
 | **LLM** | **Google Gemini API + Deterministic Fallback** | Free-tier friendly for student projects; paired with keyword/tag scoring and static templates so the app never breaks if no API key is configured. |
 | **MCP** | **Official Python MCP SDK** | Exposes `search_apis`, `get_api_proof`, and `goal_to_stack` cleanly; follows MCP OAuth/Bearer authorization for protected actions. |

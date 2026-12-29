@@ -240,6 +240,7 @@ export const itMessages: MessageCatalog = {
     submitButton: "Invia per approvazione",
     submitting: "Validazione e invio...",
     shortDescriptionError: "La descrizione deve contenere almeno 150 caratteri.",
+    httpsRequiredError: "Tutti gli URL inseriti (definizione, base, logo) devono essere indirizzi https:// validi.",
     successTitle: "API inviata per approvazione",
     successBody:
       "\"{{name}}\" è ora {{status}}. Sarà pubblica dopo la verifica admin.",

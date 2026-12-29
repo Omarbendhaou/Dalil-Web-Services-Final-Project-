@@ -34,6 +34,12 @@ def _append_outbox_audit(record: dict) -> None:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
     except OSError as exc:
         logger.warning("Could not write email outbox log to %s: %s", outbox_path, exc)
+    logger.info(
+        "EMAIL_AUDIT action=%s delivery=%s to=%s",
+        record.get("action_type"),
+        record.get("delivery"),
+        record.get("to"),
+    )
 
 
 def send_auth_email(*, to_email: str, action_type: str, token: str) -> bool:

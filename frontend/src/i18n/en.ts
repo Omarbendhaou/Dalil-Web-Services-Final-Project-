@@ -239,6 +239,7 @@ export const enMessages = {
     submitButton: "Submit for Admin Approval",
     submitting: "Validating & submitting...",
     shortDescriptionError: "Description must be at least 150 non-whitespace characters.",
+    httpsRequiredError: "All submitted URLs (definition, base, logo) must be valid https:// addresses.",
     successTitle: "API submitted for admin approval",
     successBody:
       "\"{{name}}\" is now {{status}}. Once approved by an admin, it will appear in the public catalog.",

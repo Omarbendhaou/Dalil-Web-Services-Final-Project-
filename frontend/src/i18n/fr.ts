@@ -240,6 +240,7 @@ export const frMessages: MessageCatalog = {
     submitButton: "Soumettre pour approbation",
     submitting: "Validation...",
     shortDescriptionError: "La description doit contenir au moins 150 caractères.",
+    httpsRequiredError: "Toutes les URL saisies (définition, base, logo) doivent commencer par https://.",
     successTitle: "API soumise pour approbation",
     successBody:
       "\"{{name}}\" est maintenant {{status}}. Elle sera publique après validation admin.",

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.redis_client import get_optional_redis_client
 from app.core.ssrf import ResolverFn, safe_fetch_public_https
 from app.models.tables import ApiEntry, Check, Recipe, User
 from app.schemas.ai import (
@@ -99,13 +100,16 @@ _CONCEPT_SYNONYMS: dict[str, tuple[str, ...]] = {
 
 
 class DailyLlmBudget:
-    """Thread-safe daily call & token counter enforcing AI cost caps."""
+    """Thread-safe daily call & token counter (Redis-shared when REDIS_URL is set, else local)."""
 
     def __init__(self) -> None:
         self._lock = Lock()
         self._date_key = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         self._calls_today = 0
         self._tokens_today = 0
+
+    def _get_redis(self):
+        return get_optional_redis_client()
 
     def _roll_day_if_needed(self) -> None:
         today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -115,6 +119,27 @@ class DailyLlmBudget:
             self._tokens_today = 0
 
     def try_consume(self, limit: int, estimated_tokens: int = 0) -> tuple[bool, int]:
+        redis_client = self._get_redis()
+        if redis_client is not None:
+            try:
+                if limit <= 0:
+                    return False, 0
+                today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                calls_key = f"dalil:llm:calls:{today}"
+                tokens_key = f"dalil:llm:tokens:{today}"
+                new_count = int(redis_client.incr(calls_key))
+                if new_count == 1:
+                    redis_client.expire(calls_key, 172_800)
+                if new_count > limit:
+                    redis_client.decr(calls_key)
+                    return False, limit
+                if estimated_tokens > 0:
+                    redis_client.incrby(tokens_key, max(0, estimated_tokens))
+                    redis_client.expire(tokens_key, 172_800)
+                return True, new_count
+            except Exception as exc:
+                logger.warning("Redis LLM budget failed; falling back to local memory: %s", exc)
+
         with self._lock:
             self._roll_day_if_needed()
             if limit <= 0 or self._calls_today >= limit:
@@ -124,6 +149,15 @@ class DailyLlmBudget:
             return True, self._calls_today
 
     def snapshot(self) -> tuple[int, int]:
+        redis_client = self._get_redis()
+        if redis_client is not None:
+            try:
+                today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                calls = int(redis_client.get(f"dalil:llm:calls:{today}") or 0)
+                tokens = int(redis_client.get(f"dalil:llm:tokens:{today}") or 0)
+                return calls, tokens
+            except Exception as exc:
+                logger.warning("Redis LLM snapshot failed; using local memory: %s", exc)
         with self._lock:
             self._roll_day_if_needed()
             return self._calls_today, self._tokens_today

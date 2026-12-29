@@ -86,3 +86,49 @@ jobs:
 
       - name: Validate Docker Compose configuration
         run: docker compose --env-file .env.example config -q
+
+  browser-e2e:
+    name: Docker Stack & Real-Browser E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Start full Docker Compose stack (Postgres, Redis, API, Nginx)
+        run: |
+          cp .env.example .env.ci
+          cat <<'EOF' >> .env.ci
+          POSTGRES_PASSWORD=PgPass1122
+          JWT_SECRET_KEY=ci_only_compose_e2e_secret_minimum_32_characters_dalil
+          DATABASE_URL=postgresql+psycopg://dalil:PgPass1122@db:5432/dalil
+          ENABLE_SCHEDULED_CHECKS=false
+          EOF
+          docker compose --env-file .env.ci up --build -d
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5173/api/v1/health | grep -q '"status":"ok"'; then
+              echo "Stack ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose --env-file .env.ci logs
+          exit 1
+
+      - name: Run Playwright headless Chromium E2E smoke test
+        run: |
+          mkdir -p /tmp/pw-runner
+          cp "${GITHUB_WORKSPACE}/frontend/e2e/smoke.mjs" /tmp/pw-runner/smoke.mjs
+          cd /tmp/pw-runner
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+          node smoke.mjs
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose --env-file .env.ci down -v && rm -f .env.ci

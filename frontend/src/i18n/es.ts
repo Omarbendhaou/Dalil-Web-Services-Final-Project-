@@ -240,6 +240,7 @@ export const esMessages: MessageCatalog = {
     submitButton: "Enviar para aprobación",
     submitting: "Validando y enviando...",
     shortDescriptionError: "La descripción debe tener al menos 150 caracteres.",
+    httpsRequiredError: "Todas las URL enviadas (definición, base, logo) deben ser direcciones https:// válidas.",
     successTitle: "API enviada para aprobación",
     successBody:
       "\"{{name}}\" está ahora {{status}}. Será pública cuando la apruebe un administrador.",

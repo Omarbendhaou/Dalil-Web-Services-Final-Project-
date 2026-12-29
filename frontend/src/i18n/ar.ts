@@ -237,6 +237,7 @@ export const arMessages: MessageCatalog = {
     submitButton: "إرسال للمراجعة",
     submitting: "جاري التحقق والإرسال...",
     shortDescriptionError: "يجب أن يحتوي الوصف على 150 حرفاً على الأقل.",
+    httpsRequiredError: "يجب أن تكون جميع الروابط المدخلة (التوثيق، الأساس، الشعار) روابط https:// صالحة.",
     successTitle: "تم إرسال الواجهة للمراجعة",
     successBody:
       "حالة \"{{name}}\" الآن {{status}}. ستظهر في الدليل بعد موافقة المشرف.",
